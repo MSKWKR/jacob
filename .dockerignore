@@ -1,0 +1,21 @@
+# Build context is the repo root; the image needs only server/ and config/.
+*
+!server
+!config
+
+# Re-exclude what must never reach the image (these also apply inside server/ and config/)
+**/.env
+**/.env.*
+**/.git
+**/.venv
+**/venv
+**/data
+**/__pycache__
+**/*.py[cod]
+**/.pytest_cache
+**/.ruff_cache
+**/*.db
+**/*.db-*
+**/*.csv
+server/tests
+config/import.toml

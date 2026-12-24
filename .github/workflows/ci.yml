@@ -1,0 +1,297 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "23 3 * * 1"
+
+permissions:
+  contents: read
+
+# Pushes to main queue in order so an older commit is never published over a newer one.
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Current Node LTS; app/package.json asks for >=22.12.
+  NODE_VERSION: "26"
+  # Same uv as in server/Dockerfile.
+  UV_VERSION: "0.12.5"
+  # Dependabot does not update these image pins; bump tag and digest together by hand.
+  ACTIONLINT_IMAGE: rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
+  GITLEAKS_IMAGE: zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+  TRIVY_IMAGE: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+
+jobs:
+  server:
+    name: Server (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # 3.12 is server/.python-version, 3.13 is what the image runs.
+        python: ["3.12", "3.13"]
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ matrix.python }}
+      - run: uv sync --frozen
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run pytest -q
+      - run: uv run pip-audit
+
+  app:
+    name: App
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - run: npm audit --audit-level=moderate
+
+  e2e:
+    name: End to end
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+      # Done up front so that installing does not count against the server start timeout.
+      - run: uv sync --frozen
+        working-directory: server
+      - run: npm ci
+        working-directory: app
+      # The app build does not type-check the tests.
+      - run: npx tsc -p e2e
+        working-directory: app
+      - run: npx playwright install --with-deps chromium
+        working-directory: app
+      - run: npm run e2e -- --reporter=list,html
+        working-directory: app
+      # The traces come from a throwaway local server and hold only test data.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: playwright-report
+          path: |
+            app/playwright-report
+            app/test-results/artifacts
+          if-no-files-found: ignore
+          retention-days: 7
+
+  image:
+    name: Image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Setting JACOB_IMAGE makes the smoke test keep what it built.
+      JACOB_IMAGE: jacob-server:${{ github.sha }}
+      BUILDX_NO_DEFAULT_ATTESTATIONS: "1"
+    outputs:
+      image_id: ${{ steps.save.outputs.image_id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and smoke test
+        run: bash deploy/smoke.sh
+      - name: Save the image
+        id: save
+        run: |
+          mkdir "$RUNNER_TEMP/image"
+          docker save -o "$RUNNER_TEMP/image/jacob-server.tar" "$JACOB_IMAGE"
+          echo "image_id=$(docker image inspect -f '{{.Id}}' "$JACOB_IMAGE")" >>"$GITHUB_OUTPUT"
+      # Scans the very archive that gets published.
+      - name: Trivy
+        run: |
+          docker run --rm -v "$RUNNER_TEMP/image:/scan:ro" "$TRIVY_IMAGE" \
+            image --input /scan/jacob-server.tar \
+            --severity MEDIUM,HIGH,CRITICAL --exit-code 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'push'
+        with:
+          name: image
+          path: ${{ runner.temp }}/image/jacob-server.tar
+          if-no-files-found: error
+          retention-days: 1
+
+  gitleaks:
+    name: Gitleaks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scan the full history
+        run: |
+          docker run --rm --network none -v "$PWD:/repo:ro" "$GITLEAKS_IMAGE" \
+            git /repo --redact --exit-code 1
+
+  codeql:
+    name: CodeQL (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [python, javascript-typescript, actions]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: /language:${{ matrix.language }}
+          output: ${{ runner.temp }}/sarif
+          # A fork's token is read-only; its results are still checked below.
+          upload: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'never' || 'always' }}
+      # CodeQL itself succeeds when it finds something.
+      - name: Fail on medium or higher findings
+        run: python3 -I .github/scripts/check_sarif.py "$RUNNER_TEMP/sarif"
+
+  workflows:
+    name: Workflow checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: actionlint
+        run: docker run --rm --network none -v "$PWD:/repo:ro" -w /repo "$ACTIONLINT_IMAGE" -color
+      - name: Actions are pinned to commits
+        run: python3 -I .github/scripts/check_pins.py
+      - name: Script tests
+        run: python3 -B .github/scripts/test_check_sarif.py
+
+  gate:
+    name: CI gate
+    if: always()
+    needs: [server, app, e2e, image, gitleaks, codeql, workflows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Every job succeeded
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$NEEDS"
+          jq -e 'length > 0 and all(.[]; .result == "success")' <<<"$NEEDS" >/dev/null
+
+  pages:
+    name: Deploy app to Pages
+    needs: gate
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && !github.event.repository.fork
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          # No shared cache in the job that can publish.
+          package-manager-cache: false
+      - id: configure
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - run: npm ci
+        working-directory: app
+      - name: Build for the Pages path
+        working-directory: app
+        env:
+          PAGES_PATH: ${{ steps.configure.outputs.base_path }}
+        run: BASE_PATH="${PAGES_PATH%/}/" npm run build
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: app/dist
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  publish:
+    name: Publish image to GHCR
+    needs: [gate, image]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && !github.event.repository.fork
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      packages: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image
+          path: ${{ runner.temp }}/image
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Push the scanned image
+        env:
+          IMAGE_ID: ${{ needs.image.outputs.image_id }}
+        run: |
+          docker load -i "$RUNNER_TEMP/image/jacob-server.tar"
+          loaded="jacob-server:$GITHUB_SHA"
+          [[ $(docker image inspect -f '{{.Id}}' "$loaded") == "$IMAGE_ID" ]]
+          repository="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/jacob-server"
+          docker tag "$loaded" "$repository:$GITHUB_SHA"
+          docker push "$repository:$GITHUB_SHA"
+          digest=$(docker image inspect -f '{{range .RepoDigests}}{{println .}}{{end}}' \
+            "$repository:$GITHUB_SHA" | grep "^$repository@")
+          printf '%s\n\n%s\n' "Pushed: $repository:$GITHUB_SHA" "Digest: $digest" \
+            >>"$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,118 @@
+import { localToday, nowIso } from './dates'
+import { db } from './db'
+import { entryBeats, mappingBeats, pickEntry, pickMapping } from './merge'
+import type { Entry, ItemMapping } from './types'
+import { isEntry, isMapping, isRecord } from './validate'
+
+/** Everything, tombstones included, so it can restore a wiped phone. */
+export async function exportJson(): Promise<File> {
+  const data = await db.transaction('r', db.entries, db.item_mappings, async () => ({
+    entries: (await db.entries.toArray()).map(pickEntry),
+    item_mappings: (await db.item_mappings.toArray()).map(pickMapping),
+  }))
+  const text = JSON.stringify({ app: 'jacob', version: 1, exported_at: nowIso(), ...data })
+  return new File([text], `jacob-${localToday()}.json`, { type: 'application/json' })
+}
+
+const CSV_COLUMNS = [
+  'occurred_on',
+  'item',
+  'amount',
+  'category',
+  'payment_method',
+  'status',
+  'source',
+  'id',
+] as const
+
+function csvCell(value: string | number | null): string {
+  if (value === null) return ''
+  let text = String(value)
+  // Spreadsheets run text starting with these as a formula.
+  if (typeof value === 'string' && /^[=+\-@\t\r]/.test(text)) text = `'${text}`
+  return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text
+}
+
+export async function exportCsv(): Promise<File> {
+  const rows = (await db.entries.orderBy('occurred_on').toArray())
+    .filter((e) => !e.deleted)
+    .sort(
+      (a, b) =>
+        a.occurred_on.localeCompare(b.occurred_on) || a.created_at.localeCompare(b.created_at),
+    )
+  const lines = [
+    CSV_COLUMNS.join(','),
+    ...rows.map((row) => CSV_COLUMNS.map((column) => csvCell(row[column])).join(',')),
+  ]
+  // The BOM makes Excel read the file as UTF-8.
+  const text = `\uFEFF${lines.join('\r\n')}\r\n`
+  return new File([text], `jacob-${localToday()}.csv`, { type: 'text/csv' })
+}
+
+/** Opens the share sheet where files can be shared, otherwise downloads. */
+export async function shareOrDownload(file: File): Promise<void> {
+  if (navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file] })
+      return
+    } catch (error) {
+      // AbortError means the user closed the sheet; anything else falls back to a download.
+      if (error instanceof Error && error.name === 'AbortError') return
+    }
+  }
+  const url = URL.createObjectURL(file)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = file.name
+  document.body.append(link)
+  link.click()
+  link.remove()
+  // Revoking at once can cancel the download.
+  setTimeout(() => URL.revokeObjectURL(url), 60_000)
+}
+
+function parseExport(text: string): { entries: Entry[]; item_mappings: ItemMapping[] } {
+  let data: unknown
+  try {
+    data = JSON.parse(text)
+  } catch {
+    throw new Error('This file is not JSON.')
+  }
+  if (!isRecord(data) || data.app !== 'jacob' || data.version !== 1) {
+    throw new Error('This is not a JACOB export.')
+  }
+  const { entries, item_mappings } = data
+  if (!Array.isArray(entries) || !Array.isArray(item_mappings)) {
+    throw new Error('The export is missing its rows.')
+  }
+  const badEntry = entries.findIndex((row) => !isEntry(row))
+  if (badEntry >= 0) throw new Error(`Entry ${badEntry + 1} in the file is invalid.`)
+  const badMapping = item_mappings.findIndex((row) => !isMapping(row))
+  if (badMapping >= 0) throw new Error(`Item mapping ${badMapping + 1} in the file is invalid.`)
+  return { entries: entries as Entry[], item_mappings: item_mappings as ItemMapping[] }
+}
+
+/**
+ * Merges an export into the local data. All rows are validated first; nothing is written if any is
+ * invalid. Returns how many rows were accepted; they are marked dirty for the next sync.
+ */
+export async function importJson(file: Blob): Promise<{ entries: number; mappings: number }> {
+  const data = parseExport(await file.text())
+  return db.transaction('rw', db.entries, db.item_mappings, async () => {
+    let entries = 0
+    let mappings = 0
+    for (const row of data.entries) {
+      const local = await db.entries.get(row.id)
+      if (local && !entryBeats(row, local)) continue
+      await db.entries.put({ ...pickEntry(row), dirty: 1 })
+      entries += 1
+    }
+    for (const row of data.item_mappings) {
+      const local = await db.item_mappings.get(row.item)
+      if (local && !mappingBeats(row, local)) continue
+      await db.item_mappings.put({ ...pickMapping(row), dirty: 1 })
+      mappings += 1
+    }
+    return { entries, mappings }
+  })
+}

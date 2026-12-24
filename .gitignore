@@ -1,0 +1,26 @@
+handoff.md
+.venv/
+.env
+.env.*
+!.env.example
+
+# Node and build output (no trailing slash so a symlinked or not-yet-created path matches too)
+node_modules
+dist/
+
+# Local data and personal files
+*.db
+*.db-*
+*.csv
+data/
+config/import.toml
+
+# Python caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# Playwright output
+test-results/
+playwright-report/

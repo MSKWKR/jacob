@@ -1,0 +1,139 @@
+from contextlib import closing
+
+import httpx
+import pytest
+import respx
+from fastapi.testclient import TestClient
+
+from jacob import db
+from jacob import sync as sync_module
+from jacob.main import create_app
+from jacob.models import ItemMapping
+from tests.conftest import AUTH, DECISIONS_URL, NEWEST, mapping, raw_post, sync
+
+
+def jev_answer(choice="Food", probability=0.93):
+    answer = {"type": "choice", "choice": choice, "probabilities": {choice: probability}}
+    return httpx.Response(200, json={"answers": {"category": answer}})
+
+
+def classify(client, item="Chicken  Bento", amount=90):
+    response = client.post("/api/v1/classify", json={"item": item, "amount": amount})
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+@pytest.fixture
+def jev():
+    with respx.mock(assert_all_called=False) as router:
+        yield router.post(DECISIONS_URL).mock(return_value=jev_answer())
+
+
+@pytest.mark.parametrize("probability", [0.8, 0.93])
+def test_confident_answer_is_stored_and_reused(client, jev, probability):
+    jev.mock(return_value=jev_answer(probability=probability))
+    first = classify(client)
+    assert (first["status"], first["source"], first["confidence"]) == ("ok", "jev", probability)
+    assert first["mapping"]["item"] == "chicken bento"
+    assert sync(client)["changes"]["item_mappings"] == [first["mapping"]]
+
+    second = classify(client, "chicken bento")
+    assert second["status"] == "ok"
+    assert second["category"] == "Food"
+    assert second["source"] == "jev"
+    assert second["confidence"] is None
+    assert jev.call_count == 1
+
+
+def test_below_threshold_stores_no_mapping(client, jev):
+    jev.mock(return_value=jev_answer("Other", 0.79))
+    result = classify(client, amount=None)
+    assert result == {
+        "category": "Other",
+        "confidence": 0.79,
+        "status": "needs_review",
+        "source": "jev",
+        "mapping": None,
+    }
+    assert sync(client)["changes"]["item_mappings"] == []
+
+
+def test_pushed_user_mapping_skips_jev(client, jev):
+    sync(client, mappings=[mapping(item="chicken bento", category="Groceries")])
+    result = classify(client, "ＣＨＩＣＫＥＮ　bento")
+    assert (result["category"], result["source"], result["status"]) == ("Groceries", "user", "ok")
+    assert jev.call_count == 0
+
+
+def test_mapping_to_a_removed_category_is_ignored(client, jev):
+    sync(client, mappings=[mapping(item="chicken bento", category="Gone", source="jev")])
+    result = classify(client)
+    assert result["category"] == "Food"
+    assert result["mapping"]["category"] == "Food"
+    assert jev.call_count == 1
+
+
+def test_new_jev_mapping_is_stamped_after_the_one_it_replaces(client, jev):
+    future = "2999-01-01T00:00:00.000Z"
+    sync(
+        client,
+        mappings=[mapping(item="chicken bento", category="Gone", source="jev", updated_at=future)],
+    )
+    assert classify(client)["mapping"]["updated_at"] == "2999-01-01T00:00:00.001Z"
+
+
+def test_stale_user_mapping_is_not_overwritten(client, jev):
+    stale = mapping(item="chicken bento", category="Gone", updated_at=NEWEST)
+    sync(client, mappings=[stale])
+    result = classify(client)
+    assert (result["status"], result["category"], result["mapping"]) == ("ok", "Food", None)
+    assert sync(client)["changes"]["item_mappings"] == [stale]
+
+
+def test_user_choice_made_during_the_call_wins(client, settings, jev):
+    chosen = mapping(item="chicken bento", category="Groceries")
+
+    def confirm_meanwhile(request):
+        # Writing here would time out if the request held a transaction across the call.
+        with closing(db.connect(settings.db_path)) as conn, db.transaction(conn):
+            sync_module.upsert_mapping(conn, ItemMapping(**chosen))
+        return jev_answer()
+
+    jev.mock(side_effect=confirm_meanwhile)
+    result = classify(client)
+    assert (result["category"], result["source"], result["mapping"]) == (
+        "Groceries",
+        "user",
+        chosen,
+    )
+
+
+def test_disabled_classification_is_pending(make_settings, jev):
+    app = create_app(make_settings(openrouter_api_key=""))
+    with TestClient(app, headers=AUTH) as client:
+        assert classify(client)["status"] == "pending"
+    assert jev.call_count == 0
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        '{"item":"x","amount":NaN}',
+        '{"item":"x","amount":Infinity}',
+        '{"item":"x","amount":-1}',
+        '{"item":"x","amount":true}',
+        '{"item":"x","amount":"9"}',
+        '{"item":"x","amount":1e9}',
+        '{"item":"   "}',
+        '{"item":"\\u3000\\ufeff"}',
+        '{"item":""}',
+        '{"item":"' + "x" * 501 + '"}',
+        '{"item":"\\ud800"}',
+        "{}",
+        "{",
+    ],
+)
+def test_bad_requests_are_422_and_never_reach_jev(client, jev, payload):
+    response = raw_post(client, "/api/v1/classify", payload)
+    assert response.status_code == 422, response.text
+    assert jev.call_count == 0

@@ -1,0 +1,101 @@
+# Settings come from .env (see .env.example). Secrets are listed per service on purpose.
+name: jacob
+
+x-common: &common
+  restart: unless-stopped
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: "3" }
+
+x-app: &app
+  <<: *common
+  image: ${JACOB_IMAGE:-jacob-server:local}
+  user: "10001:10001"
+  read_only: true
+  tmpfs: [/tmp]
+  mem_limit: 256m
+  cpus: 1.0
+  pids_limit: 100
+
+x-data: &data
+  type: bind
+  source: ${JACOB_DATA_DIR:?set JACOB_DATA_DIR in .env}
+  target: /data
+  # A missing directory must fail here; Docker would create it owned by root.
+  bind: { create_host_path: false }
+
+# Categories and the importer config can change without a rebuild.
+x-config: &config ./config:/config:ro
+
+services:
+  jacob:
+    <<: *app
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    environment:
+      TZ: ${TZ:-Asia/Taipei}
+      JACOB_TOKEN: ${JACOB_TOKEN:?set JACOB_TOKEN in .env}
+      JACOB_ALLOWED_ORIGIN: ${JACOB_ALLOWED_ORIGIN:?set JACOB_ALLOWED_ORIGIN in .env}
+      JACOB_OPENROUTER_API_KEY: ${JACOB_OPENROUTER_API_KEY:-}
+      # Empty values are ignored by the server, which then uses its defaults.
+      JACOB_MODEL: ${JACOB_MODEL:-}
+      JACOB_DECISIONS_URL: ${JACOB_DECISIONS_URL:-}
+      JACOB_CONFIDENCE_THRESHOLD: ${JACOB_CONFIDENCE_THRESHOLD:-}
+      JACOB_CLASSIFY_TIMEOUT_SECONDS: ${JACOB_CLASSIFY_TIMEOUT_SECONDS:-}
+    volumes:
+      - *data
+      - *config
+
+  backup:
+    <<: *app
+    command: ["python", "backup.py", "loop"]
+    # No depends_on: `compose run backup ... restore` must not start the server.
+    network_mode: none
+    healthcheck: { disable: true }
+    environment:
+      TZ: ${TZ:-Asia/Taipei}
+      JACOB_DB_PATH: /data/jacob.db
+      JACOB_BACKUP_DIR: /backups
+      JACOB_BACKUP_HOUR: ${JACOB_BACKUP_HOUR:-}
+    volumes:
+      # Read-write: reading a WAL database can require writing its -shm file.
+      - *data
+      - type: bind
+        source: ${JACOB_BACKUP_HOST_DIR:?set JACOB_BACKUP_HOST_DIR in .env}
+        target: /backups
+        bind: { create_host_path: false }
+
+  tailscale:
+    <<: *common
+    image: tailscale/tailscale:v1.106.6@sha256:b6f00ab1c0a8423591e587847c58ac21f64c043fc644a161a7f85791dbd94f45
+    mem_limit: 256m
+    pids_limit: 200
+    environment:
+      TZ: ${TZ:-Asia/Taipei}
+      TS_AUTHKEY: ${TS_AUTHKEY:?set TS_AUTHKEY in .env}
+      TS_HOSTNAME: ${TS_HOSTNAME:-jacob}
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_SERVE_CONFIG: /serve/tailscale-serve.json
+      TS_USERSPACE: "true"
+      TS_AUTH_ONCE: "true"
+      # /healthz answers 200 once the node has a tailnet address.
+      TS_ENABLE_HEALTH_CHECK: "true"
+      TS_LOCAL_ADDR_PORT: 127.0.0.1:9002
+    volumes:
+      - tailscale-state:/var/lib/tailscale
+      # The directory, not the file, so that Tailscale sees edits.
+      - ./deploy:/serve:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9002/healthz"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
+    depends_on:
+      jacob: { condition: service_healthy }
+
+volumes:
+  tailscale-state:

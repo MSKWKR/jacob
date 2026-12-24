@@ -1,0 +1,20 @@
+[
+  {"input": "Chicken Bento", "expected": "chicken bento"},
+  {"input": "  coffee  ", "expected": "coffee"},
+  {"input": "milk\ttea", "expected": "milk tea"},
+  {"input": "bubble\n\r\ntea", "expected": "bubble tea"},
+  {"input": "MRT    Card   Top-Up", "expected": "mrt card top-up"},
+  {"input": "ＣＯＦＦＥＥ", "expected": "coffee"},
+  {"input": "７－１１ 咖啡", "expected": "7-11 咖啡"},
+  {"input": "雞腿便當", "expected": "雞腿便當"},
+  {"input": "\u3000\u96de\u817f\u3000\u3000\u4fbf\u7576\u3000", "expected": "\u96de\u817f \u4fbf\u7576"},
+  {"input": "珍珠奶茶（大杯）", "expected": "珍珠奶茶(大杯)"},
+  {"input": "iPhone\u00a0Case", "expected": "iphone case"},
+  {"input": "ｶﾌｪ ﾗﾃ", "expected": "カフェ ラテ"},
+  {"input": "Café", "expected": "café"},
+  {"input": "Cafe\u0301", "expected": "caf\u00e9"},
+  {"input": "STARBUCKS 拿鐵", "expected": "starbucks 拿鐵"},
+  {"input": "", "expected": ""},
+  {"input": " \t\n\u3000 ", "expected": ""},
+  { "input": "J\u030c", "expected": "\u01f0" }
+]

@@ -1,0 +1,54 @@
+import { expect, test } from './fixtures'
+import { add, connect, deleteRow, goTo, openApp, row, today } from './phone'
+
+test('summary totals match the server', async ({ page, server }) => {
+  const amount = new Intl.NumberFormat('en', { maximumFractionDigits: 2 })
+  const month = today().slice(0, 7)
+  await openApp(page)
+  await connect(page, server)
+
+  await add(page, 'chicken bento 90')
+  await add(page, 'egg bento 0.1')
+  await add(page, 'tofu bento 0.2')
+  await add(page, 'NT$1,200 shoes')
+  await add(page, 'mystery thing 50')
+  // The fake classifier fails on this one, so it stays uncategorized.
+  await add(page, 'fail thing 12.5')
+  await add(page, 'typo 999')
+  await expect(row(page, /typo 999 Shopping/)).toBeVisible()
+  await deleteRow(page, /typo/)
+  // Another month, which must not be counted.
+  await page.getByLabel('Date', { exact: true }).fill('2025-01-31')
+  await add(page, 'old socks 40')
+
+  await expect
+    .poll(async () => {
+      const entries = await server.entries('category', 'deleted')
+      return entries.map((e) => [e.category, e.deleted])
+    })
+    .toEqual([
+      ['Food', 0],
+      ['Food', 0],
+      ['Food', 0],
+      ['Shopping', 0],
+      ['Other', 0],
+      [null, 0],
+      ['Shopping', 1],
+      ['Shopping', 0],
+    ])
+  const summary = await server.summary(month)
+  expect(summary).toMatchObject({ total: 1352.8, count: 6 })
+
+  await goTo(page, 'Summary')
+  const panel = page.getByRole('tabpanel')
+  await expect(panel.getByText('Total, 6 entries')).toBeVisible()
+  await expect(panel.getByText(amount.format(summary.total), { exact: true })).toBeVisible()
+  await expect(panel.getByRole('listitem')).toHaveText(
+    summary.by_category.map(
+      (group) =>
+        new RegExp(
+          `^${group.category ?? 'Uncategorized'}\\s*<?\\d+%\\s*${amount.format(group.total).replace('.', '\\.')}$`,
+        ),
+    ),
+  )
+})

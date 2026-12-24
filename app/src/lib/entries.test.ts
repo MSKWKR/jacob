@@ -1,0 +1,174 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { daysSinceBackup, getBackupStatus, isStale } from './backupStatus'
+import { db, setMeta } from './db'
+import { addEntry, deleteEntry, setCategory, updateEntry } from './entries'
+import { dirtyCount, entriesForMonth, needsReview, recentEntries } from './queries'
+import { getCategories, getSettings, normalizeServerUrl, saveSettings } from './settings'
+import { resetDb } from './testing'
+import { ValidationError } from './validate'
+
+beforeEach(resetDb)
+
+const add = (item: string, occurred_on = '2026-03-10', amount = 10) =>
+  addEntry({ item, amount, payment_method: 'cash', occurred_on })
+
+describe('entries', () => {
+  it('saves pending without a mapping and validates input', async () => {
+    const entry = await add('Coffee')
+    expect(entry).toMatchObject({ status: 'pending', category: null, dirty: 1, deleted: 0 })
+    expect(entry.id).toMatch(/^[0-9a-f-]{36}$/)
+    await expect(add('  ')).rejects.toThrow('item')
+    await expect(add('x', '2026-02-30')).rejects.toThrow('date')
+    await expect(add('x', '2026-03-01', 0)).rejects.toThrow('amount')
+    expect(await db.entries.count()).toBe(1)
+  })
+
+  it('enforces the server field limits with a typed error', async () => {
+    const long = '\u{20000}'.repeat(500)
+    const entry = await add(long)
+    for (const item of [`${long}x`, '\u3000', 'a\ud800']) {
+      await expect(add(item)).rejects.toMatchObject({ field: 'item' })
+      await expect(updateEntry(entry.id, { item })).rejects.toBeInstanceOf(ValidationError)
+    }
+    for (const amount of [0, -1, 1e9, NaN, Infinity]) {
+      await expect(updateEntry(entry.id, { amount })).rejects.toMatchObject({ field: 'amount' })
+    }
+    for (const occurred_on of ['2026-02-29', '0000-01-01', '2026-1-1']) {
+      await expect(updateEntry(entry.id, { occurred_on })).rejects.toMatchObject({
+        field: 'occurred_on',
+      })
+    }
+    for (const category of ['', 'c'.repeat(101), '\udc00']) {
+      await expect(setCategory(entry.id, category)).rejects.toMatchObject({ field: 'category' })
+    }
+    expect(await db.entries.toArray()).toEqual([entry])
+    expect(await db.item_mappings.count()).toBe(0)
+    await setCategory(entry.id, 'c'.repeat(100))
+  })
+
+  it('setCategory teaches the mapping and resolves the same normalized item', async () => {
+    const first = await add('Coffee')
+    const same = await add('ＣＯＦＦＥＥ')
+    const gone = await add('coffee')
+    await deleteEntry(gone.id)
+    const other = await add('tea')
+    await setCategory(first.id, 'Food')
+
+    expect(await db.entries.get(same.id)).toMatchObject({ category: 'Food', status: 'ok' })
+    expect(await db.entries.get(gone.id)).toMatchObject({ category: null, deleted: 1 })
+    expect(await db.entries.get(other.id)).toMatchObject({ status: 'pending' })
+    expect(await db.item_mappings.get('coffee')).toMatchObject({ source: 'user', dirty: 1 })
+    expect(await add(' coffee ')).toMatchObject({ category: 'Food', status: 'ok', source: 'user' })
+  })
+
+  it('ignores a mapping whose category is no longer offered', async () => {
+    await setCategory((await add('gym')).id, 'Health')
+    await setMeta('categories', ['Food'])
+    expect(await add('gym')).toMatchObject({ status: 'pending', category: null })
+  })
+
+  it('re-runs the lookup when the item changes without a category', async () => {
+    await setCategory((await add('bento')).id, 'Food')
+    const entry = await add('thing')
+    expect(await updateEntry(entry.id, { item: 'Bento' })).toMatchObject({
+      category: 'Food',
+      status: 'ok',
+    })
+    expect(await updateEntry(entry.id, { item: 'unknown' })).toMatchObject({
+      category: null,
+      status: 'pending',
+    })
+    await updateEntry(entry.id, { category: 'Other' })
+    expect(await updateEntry(entry.id, { item: 'UNKNOWN', amount: 5 })).toMatchObject({
+      category: 'Other',
+      amount: 5,
+    })
+  })
+
+  it('always moves updated_at forward, even past a clock that was ahead', async () => {
+    const entry = await add('a')
+    await db.entries.update(entry.id, { updated_at: '2099-01-01T00:00:00.000Z', dirty: 0 })
+    await deleteEntry(entry.id)
+    expect(await db.entries.get(entry.id)).toMatchObject({
+      updated_at: '2099-01-01T00:00:00.001Z',
+      deleted: 1,
+      dirty: 1,
+    })
+    await expect(deleteEntry(entry.id)).rejects.toThrow()
+  })
+})
+
+describe('queries', () => {
+  it('pages recent entries with whole-day totals', async () => {
+    await add('a', '2026-03-09', 1)
+    await add('b', '2026-03-10', 2)
+    await add('c', '2026-03-10', 4)
+    await add('d', '2026-03-11', 8)
+    await deleteEntry((await add('e', '2026-03-11', 16)).id)
+
+    const page = await recentEntries(2)
+    expect(page.entries.map((e) => e.occurred_on)).toEqual(['2026-03-11', '2026-03-10'])
+    expect(page.dayTotals).toEqual({ '2026-03-11': 8, '2026-03-10': 6 })
+    expect(page.hasMore).toBe(true)
+    expect(await recentEntries(4)).toMatchObject({ hasMore: false })
+  })
+
+  it('reads a month, the review list and the dirty count', async () => {
+    const a = await add('a', '2026-02-28')
+    const b = await add('b', '2026-03-31')
+    await db.entries.update(b.id, { status: 'needs_review' })
+    expect((await entriesForMonth('2026-03')).map((e) => e.id)).toEqual([b.id])
+    expect((await needsReview()).map((e) => e.id)).toEqual([b.id])
+    await setCategory(a.id, 'Food')
+    expect(await dirtyCount()).toBe(3)
+  })
+})
+
+describe('settings', () => {
+  it.each([
+    ['host.example', 'https://host.example'],
+    [' https://Host.example/path/?q=1 ', 'https://host.example'],
+    ['http://localhost:8787/', 'http://localhost:8787'],
+    ['http://127.0.0.1:8787', 'http://127.0.0.1:8787'],
+    ['', ''],
+  ])('normalizes %j', (input, url) => {
+    expect(normalizeServerUrl(input)).toBe(url)
+  })
+
+  it.each(['http://host.example', 'ftp://host.example', 'https://'])('rejects %j', (input) => {
+    expect(() => normalizeServerUrl(input)).toThrow()
+  })
+
+  it('stores settings and falls back to bundled categories', async () => {
+    await saveSettings({ serverUrl: 'host.example', token: ' abc ', lastPaymentMethod: 'cod' })
+    expect(await getSettings()).toEqual({
+      serverUrl: 'https://host.example',
+      token: 'abc',
+      lastPaymentMethod: 'cod',
+    })
+    expect(await getCategories()).toContain('Groceries')
+  })
+})
+
+describe('backup status', () => {
+  const now = new Date('2026-03-10T00:00:00.000Z')
+  const exactly3 = '2026-03-07T00:00:00.000Z'
+  const over3 = '2026-03-06T23:59:59.999Z'
+
+  it('is stale after more than 3 days', () => {
+    expect(isStale(exactly3, null, now)).toBe(false)
+    expect(isStale(over3, null, now)).toBe(true)
+    expect(isStale(null, over3, now)).toBe(true)
+    expect(isStale(exactly3, over3, now)).toBe(false)
+    expect(isStale(null, null, now)).toBe(false)
+    expect(daysSinceBackup(over3, null, now)).toBe(3)
+    expect(daysSinceBackup(null, null, now)).toBeNull()
+  })
+
+  it('uses the oldest entry when never backed up', async () => {
+    const entry = await add('a')
+    await add('b')
+    await db.entries.update(entry.id, { created_at: over3 })
+    expect(await getBackupStatus(now)).toEqual({ lastBackupAt: null, days: 3, stale: true })
+  })
+})

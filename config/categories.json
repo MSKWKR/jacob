@@ -1,0 +1,13 @@
+[
+  {"name": "Food", "description": "Meals and drinks bought ready to eat: bento, restaurant, cafe, bubble tea, takeout."},
+  {"name": "Groceries", "description": "Ingredients and supermarket shopping: vegetables, meat, eggs, milk, rice, cooking supplies."},
+  {"name": "Transportation", "description": "Getting around day to day: metro, bus, taxi, fuel, parking, scooter or car repair."},
+  {"name": "Housing", "description": "The home itself: rent, mortgage, management fee, home repairs, furniture."},
+  {"name": "Utilities", "description": "Recurring service bills: electricity, water, gas, internet, mobile phone plan."},
+  {"name": "Health", "description": "Medical and wellbeing: doctor, dentist, pharmacy, medicine, health insurance, gym."},
+  {"name": "Shopping", "description": "Goods that are not food: clothes, shoes, electronics, toiletries, household items, gifts."},
+  {"name": "Entertainment", "description": "Leisure: movies, games, concerts, streaming subscriptions, hobbies."},
+  {"name": "Education", "description": "Learning: tuition, courses, exam fees, textbooks, study materials."},
+  {"name": "Travel", "description": "Trips away from home: flights, hotels, high-speed rail for a holiday, tour tickets."},
+  {"name": "Other", "description": "Anything that fits no other category: fees, fines, donations, taxes."}
+]

@@ -1,0 +1,48 @@
+# Architecture
+
+```
+iPhone PWA (GitHub Pages)          Docker host
+  React + Dexie/IndexedDB   --->   tailscale (HTTPS :443) -> jacob:8787 (FastAPI) -> OpenRouter (Jev)
+  works offline            Tailscale                          |  SQLite (WAL)
+                                                            backup -> backup directory
+```
+
+GitHub Pages serves only static files. Data goes from the phone to your server.
+
+## App (`app/src/`)
+
+- `lib/`: all data logic. `entries.ts` (mutations), `sync.ts`, `merge.ts`, `parseEntry.ts`, `exporter.ts`,
+  `summarize.ts`, `db.ts` (Dexie database `jacob`).
+- `components/`: the Entries, Summary and Settings tabs. They write only through `lib/`.
+- The last number in the typed text is the amount; the rest is the item.
+
+## Server (`server/`)
+
+| File | Role |
+|---|---|
+| `jacob/main.py`, `jacob/auth.py` | Routes; token, origin and size guard |
+| `jacob/sync.py`, `jacob/db.py`, `jacob/models.py` | Merge rules and the only write paths; schema; validation |
+| `jacob/classify.py`, `jacob/jev.py` | Classification order; the only code that knows OpenRouter |
+| `import_csv.py`, `backup.py`, `accuracy.py` | Command line tools |
+
+API: `GET /health`, `POST /api/v1/sync`, `POST /api/v1/classify`, `GET /api/v1/summary?month=YYYY-MM`.
+
+## Classification
+
+1. The phone looks up the normalized item in its own mappings. Found: done, no network.
+2. Otherwise the entry is `pending`. At sync, the phone asks the server, one call per distinct item, at most 50 per
+   run, in random order. A run stops after 3 failures in a row (a `pending` answer counts), at once if the server
+   cannot be reached or rejects the request, or as soon as a new sync is requested; the next sync continues.
+3. The server checks its mappings, then asks Jev once (no retries).
+4. Confidence at or above `JACOB_CONFIDENCE_THRESHOLD`: `ok`, and remembered. Below: `needs_review` with a
+   suggestion. Failure or no key: stays `pending`, tried again at a later sync.
+5. When you confirm or change a category, that choice is remembered and beats the model.
+
+A mapping whose category is no longer configured is ignored.
+
+## Configuration
+
+- Environment variables: [`.env.example`](../.env.example). `compose.yaml` fixes the paths inside the containers.
+- [`config/categories.json`](../config/categories.json): categories, on both sides.
+- `config/import.toml`: importer only, gitignored, copied from
+  [`config/import.example.toml`](../config/import.example.toml).

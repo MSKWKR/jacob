@@ -1,0 +1,38 @@
+# Settings for import_csv.py. Copy to config/import.toml (gitignored) and edit.
+# Top-level keys must stay above the first [table].
+
+# strptime formats tried first, e.g. ["%d/%m/%Y"] or ["%m/%d/%Y"].
+# Year-first dates are recognised without this; day/month order is never guessed.
+date_formats = []
+
+# Values in the type column that mark a row as spending.
+expense_types = ["支出", "expense"]
+
+# Values in the type column that mark a row as income (these rows are skipped).
+income_types = ["收入", "income"]
+
+# Header names in your CSV. An empty string means auto-detect.
+[columns]
+# Purchase date, e.g. "日期"
+date = ""
+# What was bought, e.g. "項目" or "品名"
+item = ""
+# Money spent, e.g. "金額"
+amount = ""
+# Old category, e.g. "類別" or "分類"
+category = ""
+# Payment method or account, e.g. "付款方式" or "帳戶"
+payment = ""
+# Expense or income marker, e.g. "收支" or "類型"
+type = ""
+
+# Old category name = new category name from categories.json.
+[category_map]
+# "餐飲" = "Food"
+# "交通" = "Transportation"
+
+# Old payment or account name = "cash", "card" or "cod".
+[payment_map]
+# "現金" = "cash"
+# "信用卡" = "card"
+# "貨到付款" = "cod"
