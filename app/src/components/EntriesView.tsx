@@ -20,15 +20,17 @@ export function EntriesView({ today, autoFocus }: { today: string; autoFocus: bo
   return (
     <>
       <EntryForm today={today} autoFocus={autoFocus} />
-      <ReviewList entries={review ?? []} categories={categories} today={today} />
-      {recent && (
-        <EntryList
-          recent={recent}
-          today={today}
-          onOpen={setEditing}
-          onMore={() => setLimit(limit + PAGE)}
-        />
-      )}
+      <div className="plate">
+        <ReviewList entries={review ?? []} categories={categories} today={today} />
+        {recent && (
+          <EntryList
+            recent={recent}
+            today={today}
+            onOpen={setEditing}
+            onMore={() => setLimit(limit + PAGE)}
+          />
+        )}
+      </div>
       {editing && (
         <EditSheet
           key={editing.id}

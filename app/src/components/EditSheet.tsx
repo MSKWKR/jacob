@@ -160,7 +160,7 @@ export function EditSheet({
             <>
               <p role="status">Delete this entry?</p>
               <div className="actions">
-                <button type="button" onClick={remove}>
+                <button type="button" className="danger" onClick={remove}>
                   Yes, delete
                 </button>
                 <button type="button" autoFocus onClick={() => setConfirming(false)}>

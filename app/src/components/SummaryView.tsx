@@ -3,7 +3,17 @@ import { useState } from 'react'
 import { monthOf } from '../lib/dates'
 import { entriesForMonth, recentEntries } from '../lib/queries'
 import { summarize } from '../lib/summarize'
-import { formatAmount, formatMonth, shiftMonth } from './format'
+import { CategoryTile } from './CategoryTile'
+import { formatAmount, formatMonth, formatShare, shiftMonth } from './format'
+import { Lunchbox } from './Lunchbox'
+
+function Chevron({ path }: { path: string }) {
+  return (
+    <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">
+      <path d={path} />
+    </svg>
+  )
+}
 
 export function SummaryView({ today }: { today: string }) {
   const [chosen, setChosen] = useState<string | null>(null)
@@ -28,61 +38,61 @@ export function SummaryView({ today }: { today: string }) {
 
   return (
     <>
-      <div className="months">
-        <button type="button" aria-label="Previous month" onClick={() => go(-1)}>
-          <span aria-hidden="true">‹</span>
-        </button>
-        <h2 aria-live="polite">{formatMonth(month)}</h2>
-        <button
-          type="button"
-          aria-label="Next month"
-          disabled={month >= monthOf(latest)}
-          onClick={() => go(1)}
-        >
-          <span aria-hidden="true">›</span>
-        </button>
-      </div>
-      {summary && summary.count === 0 && (
-        <p className="empty">
-          No entries in {formatMonth(month)}. On the Entries tab, type{' '}
-          <strong>chicken bento 90</strong> to add one.
-        </p>
-      )}
-      {summary && summary.count > 0 && (
-        <>
+      <div className="lid">
+        <div className="months">
+          <button type="button" aria-label="Previous month" onClick={() => go(-1)}>
+            <Chevron path="M14.5 5.5L8 12l6.5 6.5" />
+          </button>
+          <h2 aria-live="polite">{formatMonth(month)}</h2>
+          <button
+            type="button"
+            aria-label="Next month"
+            disabled={month >= monthOf(latest)}
+            onClick={() => go(1)}
+          >
+            <Chevron path="M9.5 5.5L16 12l-6.5 6.5" />
+          </button>
+        </div>
+        {summary && summary.count > 0 && (
           <p className="total">
-            <span className="meta">
+            <span>
               Total, {summary.count} {summary.count === 1 ? 'entry' : 'entries'}
             </span>
             <span className="num">{formatAmount(summary.total)}</span>
           </p>
-          {data!.review > 0 && (
-            <p className="flag">
-              {data!.review === 1
-                ? '1 entry needs review, so its category is only a suggestion.'
-                : `${data!.review} entries need review, so their categories are only suggestions.`}
-            </p>
-          )}
-          <ul className="totals">
-            {summary.by_category.map((group) => {
-              const share = group.total / summary.total
-              const percent = Math.round(share * 100)
-              return (
+        )}
+        {/* Keeps the previous month's box while the next loads, so its compartments can move. */}
+        <Lunchbox summary={data?.summary} />
+      </div>
+      <div className="plate">
+        {summary && summary.count === 0 && (
+          <p className="empty">
+            No entries in {formatMonth(month)}. On the Entries tab, type{' '}
+            <strong>chicken bento 90</strong> to add one.
+          </p>
+        )}
+        {summary && summary.count > 0 && (
+          <>
+            {data!.review > 0 && (
+              <p className="flag">
+                {data!.review === 1
+                  ? '1 entry needs review, so its category is only a suggestion.'
+                  : `${data!.review} entries need review, so their categories are only suggestions.`}
+              </p>
+            )}
+            <ul className="totals">
+              {summary.by_category.map((group) => (
                 <li key={group.category ?? ''}>
-                  <span className={group.category === null ? 'item pending' : 'item'}>
-                    {group.category ?? 'Uncategorized'}
-                  </span>
-                  <span className="share num">{percent === 0 ? '<1' : percent}%</span>
+                  <CategoryTile category={group.category} />
+                  <span className="item">{group.category ?? 'Uncategorized'}</span>
+                  <span className="share num">{formatShare(group.total / summary.total)}</span>
                   <span className="num">{formatAmount(group.total)}</span>
-                  <span className="bar" aria-hidden="true">
-                    <span style={{ width: `${share * 100}%` }} />
-                  </span>
                 </li>
-              )
-            })}
-          </ul>
-        </>
-      )}
+              ))}
+            </ul>
+          </>
+        )}
+      </div>
     </>
   )
 }

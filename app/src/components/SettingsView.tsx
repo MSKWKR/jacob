@@ -97,22 +97,33 @@ export function SettingsView({ persistence, today }: { persistence: Persistence;
 
   return (
     <>
-      <section aria-labelledby="server-heading">
-        <h2 id="server-heading">Server</h2>
-        {settings && <ServerForm saved={settings} />}
-        <SyncReport />
-        <dl>
-          <dt>Last backed up</dt>
-          <dd>
-            {backup && (backup.lastBackupAt ? formatDateTime(backup.lastBackupAt) : 'Never')}
-          </dd>
-          <dt>Changes not yet on the server</dt>
-          <dd className="num">{unsynced}</dd>
-          <dt>Storage on this phone</dt>
-          <dd>{PERSISTENCE[persistence]}</dd>
+      <section className="lid" aria-labelledby="safety-heading">
+        <h2 id="safety-heading">Is it backed up?</h2>
+        <dl className="facts">
+          <div>
+            <dt>Last backed up</dt>
+            <dd>
+              {backup && (backup.lastBackupAt ? formatDateTime(backup.lastBackupAt) : 'Never')}
+            </dd>
+          </div>
+          <div>
+            <dt>Changes not yet on the server</dt>
+            <dd>{unsynced}</dd>
+          </div>
+          <div>
+            <dt>Storage on this phone</dt>
+            <dd>{PERSISTENCE[persistence]}</dd>
+          </div>
         </dl>
       </section>
-      <DataFiles />
+      <div className="plate">
+        <section aria-labelledby="server-heading">
+          <h2 id="server-heading">Server</h2>
+          {settings && <ServerForm saved={settings} />}
+          <SyncReport />
+        </section>
+        <DataFiles />
+      </div>
     </>
   )
 }

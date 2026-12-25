@@ -3,8 +3,8 @@ import type { KeyboardEvent } from 'react'
 export type Tab = 'entries' | 'summary' | 'settings'
 
 const TABS: { id: Tab; label: string; path: string }[] = [
-  { id: 'entries', label: 'Entries', path: 'M4 6h16M4 12h16M4 18h10' },
-  { id: 'summary', label: 'Summary', path: 'M4 5h16v4H4zM4 15h10v4H4z' },
+  { id: 'entries', label: 'Entries', path: 'M5 3.5h14v17l-2.3-1.6-2.4 1.6-2.3-1.6-2.3 1.6-2.4-1.6L5 20.5zM9 8.5h6M9 12.5h6' },
+  { id: 'summary', label: 'Summary', path: 'M4 5h16v14H4zM12.5 5v14M12.5 11.5H20' },
   {
     id: 'settings',
     label: 'Settings',
@@ -34,7 +34,7 @@ export function TabBar({ tab, onSelect }: { tab: Tab; onSelect: (tab: Tab) => vo
           tabIndex={tab === id ? 0 : -1}
           onClick={() => onSelect(id)}
         >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
+          <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">
             <path d={path} />
           </svg>
           {label}
