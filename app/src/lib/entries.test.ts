@@ -126,9 +126,10 @@ describe('queries', () => {
 
 describe('settings', () => {
   it('stores settings and falls back to bundled categories', async () => {
-    await saveSettings({ token: ' abc ', lastPaymentMethod: 'cod' })
+    await saveSettings({ lastPaymentMethod: 'cod' })
     expect(await getSettings()).toEqual({
-      token: 'abc',
+      token: '',
+      ledger: null,
       lastPaymentMethod: 'cod',
     })
     expect(await getCategories()).toContain('Food')

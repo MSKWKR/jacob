@@ -35,7 +35,7 @@ def test_request_shape(settings):
     request = route.calls.last.request
     assert request.headers["Authorization"] == "Bearer sk-test-secret"
     sent = json.loads(request.content)
-    assert sent["model"] == "typesafe/jev-1.14"
+    assert sent["model"] == "typesafe/jev-1.16"
     assert sent["state"] == {"item": "secret sandwich", "amount": 90}
     question = sent["questions"]["category"]
     assert question["type"] == "choice"

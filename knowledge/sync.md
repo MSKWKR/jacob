@@ -1,6 +1,7 @@
 # Sync
 
-One user, one phone. Code: `server/jacob/sync.py`, `app/src/lib/sync.ts`, `app/src/lib/merge.ts`.
+Each ledger has its own rows, server ID and cursor. Multiple phones may pair to the same ledger with separate device codes.
+Code lives in `server/jacob/sync.py`, `app/src/lib/sync.ts` and `app/src/lib/merge.ts`.
 
 ## Rows
 
@@ -21,7 +22,8 @@ local date. A changed row gets `updated_at = max(now, old + 1 ms)`.
 
 ## Request
 
-`POST /api/v1/sync`, `Authorization: Bearer <token>`:
+`POST /api/v1/sync` uses `Authorization: Bearer <device-code>` and `X-Jacob-Ledger: <paired-ledger>`.
+The session route returns the authenticated ledger ID during pairing.
 
 ```
 {since: int|null, server_id: string|null, changes: {entries: [...], item_mappings: [...]}}
@@ -38,8 +40,8 @@ local date. A changed row gets `updated_at = max(now, old + 1 ms)`.
 
 ## When the app syncs
 
-On open, on return to the foreground, on coming online, about 1.5 s after a change, and with **Sync now** or
-**Save and test**. iOS does not sync in the background.
+On open, on return to the foreground, on coming online, about 1.5 s after a change, and with **Sync now**.
+An open app retries a connection failure every 30 seconds. iOS does not sync in the background.
 
 A run pushes dirty rows, pulls changes, then classifies pending items and pushes those results. A row edited while
 a request is in flight stays dirty. After 3 days without a successful sync the app shows a warning.

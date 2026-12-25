@@ -37,13 +37,14 @@ services:
       dockerfile: server/Dockerfile
     environment:
       TZ: ${TZ:-Asia/Taipei}
-      JACOB_TOKEN: ${JACOB_TOKEN:?set JACOB_TOKEN in .env}
+      JACOB_LEDGERS: ${JACOB_LEDGERS:?set JACOB_LEDGERS in .env}
       JACOB_OPENROUTER_API_KEY: ${JACOB_OPENROUTER_API_KEY:-}
       # Empty values are ignored by the server, which then uses its defaults.
       JACOB_MODEL: ${JACOB_MODEL:-}
       JACOB_DECISIONS_URL: ${JACOB_DECISIONS_URL:-}
       JACOB_CONFIDENCE_THRESHOLD: ${JACOB_CONFIDENCE_THRESHOLD:-}
       JACOB_CLASSIFY_TIMEOUT_SECONDS: ${JACOB_CLASSIFY_TIMEOUT_SECONDS:-}
+      JACOB_CLASSIFY_DAILY_LIMIT: ${JACOB_CLASSIFY_DAILY_LIMIT:-}
     volumes:
       - *data
       - *config
@@ -56,7 +57,7 @@ services:
     healthcheck: { disable: true }
     environment:
       TZ: ${TZ:-Asia/Taipei}
-      JACOB_DB_PATH: /data/jacob.db
+      JACOB_LEDGER_DIR: /data/ledgers
       JACOB_BACKUP_DIR: /backups
       JACOB_BACKUP_HOUR: ${JACOB_BACKUP_HOUR:-}
     volumes:

@@ -1,3 +1,4 @@
+import { categoryLabel, t } from '../lib/locale'
 import type { RecentEntries } from '../lib/queries'
 import type { StoredEntry } from '../lib/types'
 import { CategoryTile } from './CategoryTile'
@@ -11,8 +12,8 @@ function EntryRow({ entry, onOpen }: { entry: StoredEntry; onOpen: (e: StoredEnt
         <span className="item">{entry.item}</span>
         <span className="num">{formatAmount(entry.amount)}</span>
         <span className="meta">
-          {entry.status === 'pending' ? 'Pending category' : entry.category}
-          {entry.status === 'needs_review' && <span className="flag"> Needs review</span>}
+          {entry.status === 'pending' ? t('Pending category', '待分類') : entry.category && categoryLabel(entry.category)}
+          {entry.status === 'needs_review' && <span className="flag">{t(' Needs review', ' 待確認')}</span>}
         </span>
         <span className="meta paid">
           {entry.payment_method && PAYMENT_LABELS[entry.payment_method]}
@@ -36,7 +37,7 @@ export function EntryList({
   if (recent.entries.length === 0) {
     return (
       <p className="empty">
-        Nothing here yet. Type <strong>chicken bento 90</strong> in the box above and press Add.
+        {t('Nothing here yet. Type', '還沒有任何支出。在上方輸入')} <strong>{t('chicken bento 90', '雞腿便當 90')}</strong> {t('in the box above and press Add.', '後按「新增」。')}
       </p>
     )
   }
@@ -47,7 +48,7 @@ export function EntryList({
     else days.set(entry.occurred_on, [entry])
   }
   return (
-    <section aria-label="Recent entries">
+    <section aria-label={t('Recent entries', '近期支出')}>
       {[...days].map(([date, entries]) => (
         <div key={date} className="day">
           <h2 className="day-head">
@@ -63,7 +64,7 @@ export function EntryList({
       ))}
       {recent.hasMore && (
         <button type="button" className="more" onClick={onMore}>
-          Show more
+          {t('Show more', '顯示更多')}
         </button>
       )}
     </section>

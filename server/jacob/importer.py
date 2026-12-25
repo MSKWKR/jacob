@@ -672,6 +672,12 @@ def _summary(parsed: Parsed, out: Callable[[str], None]) -> None:
 
 def run(args: argparse.Namespace, out: Callable[[str], None] = print) -> int:
     settings = load_settings()
+    if args.ledger:
+        settings = settings.for_ledger(args.ledger)
+        if not settings.db_path.is_file():
+            raise ImportFailure("Ledger database is missing. Start JACOB with this ledger first.")
+    elif settings.ledger_dir:
+        raise ImportFailure("Specify the target ledger with --ledger ID.")
     explicit = args.config or settings.import_config
     config = load_config(explicit or DEFAULT_CONFIG, required=explicit is not None)
     categories = load_categories(settings.categories_file)
@@ -694,6 +700,8 @@ def run(args: argparse.Namespace, out: Callable[[str], None] = print) -> int:
     if args.dry_run:
         conn = _read_only(settings.db_path)
         try:
+            if conn:
+                db.check_ledger(conn, settings.ledger)
             plan = make_plan(parsed, conn, names, args.classify_unmapped)
         finally:
             if conn:
@@ -720,7 +728,7 @@ def run(args: argparse.Namespace, out: Callable[[str], None] = print) -> int:
 
     settings.db_path.parent.mkdir(parents=True, exist_ok=True)
     with closing(db.connect(settings.db_path)) as conn:
-        db.migrate(conn)
+        db.migrate(conn, settings.ledger)
         plan = make_plan(parsed, conn, names, args.classify_unmapped)
         # No transaction is open during the network calls.
         answers = (
@@ -750,6 +758,7 @@ def main(argv: list[str] | None = None) -> int:
         prog="import_csv.py", description="Import an old bookkeeping CSV into JACOB."
     )
     parser.add_argument("file", type=Path, metavar="FILE")
+    parser.add_argument("--ledger", metavar="ID", help="target private ledger")
     parser.add_argument("--dry-run", action="store_true", help="report only, write nothing")
     parser.add_argument("--config", type=Path, metavar="PATH", help="default config/import.toml")
     parser.add_argument("--encoding", metavar="ENC", help="skip encoding detection")

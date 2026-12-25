@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { db, getMeta, setMeta } from './db'
 import { addEntry, deleteEntry, setCategory, updateEntry } from './entries'
-import { getCategories, saveSettings } from './settings'
+import { getCategories } from './settings'
 import { getSnapshot, requestSync, subscribe, syncNow } from './sync'
-import { FakeServer, resetDb } from './testing'
+import { FakeServer, resetDb, setTestDevice } from './testing'
 import type { Entry } from './types'
 
 let server: FakeServer
@@ -12,7 +12,7 @@ beforeEach(async () => {
   await resetDb()
   server = new FakeServer()
   vi.stubGlobal('fetch', vi.fn(server.fetch))
-  await saveSettings({ token: 'test-token' })
+  await setTestDevice()
 })
 
 afterEach(() => {
@@ -57,7 +57,7 @@ const found = (category: string) => () => ({
 
 describe('sync', () => {
   it('reports missing settings without calling anything', async () => {
-    await saveSettings({ token: '' })
+    await setTestDevice('')
     expect(await syncNow()).toMatchObject({
       status: 'error',
       error: 'not_configured',
@@ -285,7 +285,7 @@ describe('sync', () => {
     await syncNow()
 
     await resetDb()
-    await saveSettings({ token: 'test-token' })
+    await setTestDevice()
     server.syncs = []
     await syncNow()
 

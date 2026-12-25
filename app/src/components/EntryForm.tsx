@@ -1,3 +1,4 @@
+import { t } from '../lib/locale'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { flushSync } from 'react-dom'
@@ -11,6 +12,7 @@ import { toFormError, type FormError } from './errors'
 import { FieldError } from './FieldError'
 import { formatAmount, formatDay } from './format'
 import { PaymentChips } from './PaymentChips'
+import { VoiceInput } from './VoiceInput'
 
 export function EntryForm({ today, autoFocus }: { today: string; autoFocus: boolean }) {
   const [text, setText] = useState('')
@@ -21,12 +23,21 @@ export function EntryForm({ today, autoFocus }: { today: string; autoFocus: bool
   const [missing, setMissing] = useState(false)
   const [added, setAdded] = useState('')
   const busy = useRef(false)
+  const currentText = useRef('')
   const input = useRef<HTMLInputElement>(null)
   const settings = useLiveQuery(getSettings)
 
   const payment = picked ?? settings?.lastPaymentMethod ?? null
   const date = chosen?.on === today ? chosen.date : today
   const parsed = parseEntry(text)
+
+  function fillDraft(value: string) {
+    currentText.current = value
+    setText(value)
+    setMissing(false)
+    setError(null)
+    setAdded('')
+  }
 
   function keepImeEnter(event: KeyboardEvent<HTMLInputElement>) {
     // Enter that only accepts an input method composition must not submit the form.
@@ -55,11 +66,14 @@ export function EntryForm({ today, autoFocus }: { today: string; autoFocus: bool
       })
       // Render the empty box before another submit is accepted.
       flushSync(() => {
-        setText((current) => (current === text ? '' : current))
+        if (currentText.current === text) {
+          currentText.current = ''
+          setText('')
+        }
         setPicked(payment)
         setChosen(null)
         setMissing(false)
-        setAdded(`Added ${parsed.item}, ${formatAmount(parsed.amount)}`)
+        setAdded(t(`Added ${parsed.item}, ${formatAmount(parsed.amount)}`, `已新增 ${parsed.item}，${formatAmount(parsed.amount)}`))
       })
       input.current?.focus()
       requestSync()
@@ -74,7 +88,7 @@ export function EntryForm({ today, autoFocus }: { today: string; autoFocus: bool
   return (
     <form className="lid entry-form" onSubmit={submit} noValidate>
       <label htmlFor="entry-text" className="hero-label">
-        What did you buy?
+        {t('What did you buy?', '買了什麼？')}
       </label>
       <div className="entry-box">
         <input
@@ -82,12 +96,7 @@ export function EntryForm({ today, autoFocus }: { today: string; autoFocus: bool
           ref={input}
           type="text"
           value={text}
-          onChange={(e) => {
-            setText(e.target.value)
-            setMissing(false)
-            setError(null)
-            setAdded('')
-          }}
+          onChange={(e) => fillDraft(e.target.value)}
           onKeyDown={keepImeEnter}
           autoFocus={autoFocus}
           enterKeyHint="done"
@@ -104,7 +113,7 @@ export function EntryForm({ today, autoFocus }: { today: string; autoFocus: bool
           // Keeps the keyboard open when tapping Add.
           onMouseDown={(e) => e.preventDefault()}
         >
-          Add
+          {t('Add', '新增')}
         </button>
         <PaymentChips value={payment} onChange={setPicked} />
         {/* The native field lies invisibly on top, so a tap still opens the phone's date picker. */}
@@ -112,7 +121,7 @@ export function EntryForm({ today, autoFocus }: { today: string; autoFocus: bool
           <span aria-hidden="true">{formatDay(date, today)}</span>
           <input
             type="date"
-            aria-label="Date"
+            aria-label={t('Date', '日期')}
             value={date}
             onChange={(e) =>
               setChosen(e.target.value ? { date: e.target.value, on: localToday() } : null)
@@ -120,6 +129,14 @@ export function EntryForm({ today, autoFocus }: { today: string; autoFocus: bool
           />
         </div>
       </div>
+      <VoiceInput
+        onDraft={(value) => {
+          if (currentText.current !== text) return false
+          fillDraft(value)
+          return true
+        }}
+        onType={() => input.current?.focus()}
+      />
       <p id="entry-preview" className={missing ? 'preview missing' : 'preview'}>
         {parsed ? (
           <>
@@ -127,15 +144,15 @@ export function EntryForm({ today, autoFocus }: { today: string; autoFocus: bool
             <span className="num">{formatAmount(parsed.amount)}</span>
           </>
         ) : text.trim() ? (
-          'No amount found. End with the price, like chicken bento 90.'
+          t('No amount found. End with the price, like chicken bento 90.', '請在最後輸入金額，例如「雞腿便當 90」。')
         ) : added && !missing ? (
           added
         ) : (
-          'Type an item and a price, like chicken bento 90.'
+          t('Type an item and a price, like chicken bento 90.', '輸入品項和金額，例如「雞腿便當 90」。')
         )}
       </p>
       <p className="sr-only" role="status">
-        {added || (missing ? 'No amount found. Type an item and a price.' : '')}
+        {added || (missing ? t('No amount found. Type an item and a price.', '請輸入品項和金額。') : '')}
       </p>
       <FieldError error={error} field="item" />
       <FieldError error={error} field="amount" />

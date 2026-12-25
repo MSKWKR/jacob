@@ -69,7 +69,7 @@ def transaction(conn: sqlite3.Connection) -> Iterator[sqlite3.Connection]:
         raise
 
 
-def migrate(conn: sqlite3.Connection) -> None:
+def migrate(conn: sqlite3.Connection, ledger: str | None = None) -> None:
     with transaction(conn):
         version = conn.execute("PRAGMA user_version").fetchone()[0]
         if version > SCHEMA_VERSION:
@@ -81,4 +81,14 @@ def migrate(conn: sqlite3.Connection) -> None:
                 "INSERT INTO meta (key, value) VALUES ('server_id', ?), ('rev', '0')",
                 (str(uuid.uuid4()),),
             )
+            if ledger is not None:
+                conn.execute("INSERT INTO meta (key, value) VALUES ('ledger_id', ?)", (ledger,))
             conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+        check_ledger(conn, ledger)
+
+
+def check_ledger(conn: sqlite3.Connection, ledger: str | None) -> None:
+    if ledger is not None:
+        row = conn.execute("SELECT value FROM meta WHERE key = 'ledger_id'").fetchone()
+        if row is None or row[0] != ledger:
+            raise sqlite3.DatabaseError("database belongs to a different ledger")

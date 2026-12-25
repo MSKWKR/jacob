@@ -1,13 +1,14 @@
+import { t } from '../lib/locale'
 import type { KeyboardEvent } from 'react'
 
 export type Tab = 'entries' | 'summary' | 'settings'
 
 const TABS: { id: Tab; label: string; path: string }[] = [
-  { id: 'entries', label: 'Entries', path: 'M5 3.5h14v17l-2.3-1.6-2.4 1.6-2.3-1.6-2.3 1.6-2.4-1.6L5 20.5zM9 8.5h6M9 12.5h6' },
-  { id: 'summary', label: 'Summary', path: 'M4 5h16v14H4zM12.5 5v14M12.5 11.5H20' },
+  { id: 'entries', label: t('Entries', '記帳'), path: 'M5 3.5h14v17l-2.3-1.6-2.4 1.6-2.3-1.6-2.3 1.6-2.4-1.6L5 20.5zM9 8.5h6M9 12.5h6' },
+  { id: 'summary', label: t('Summary', '統計'), path: 'M4 5h16v14H4zM12.5 5v14M12.5 11.5H20' },
   {
     id: 'settings',
-    label: 'Settings',
+    label: t('Settings', '設定'),
     path: 'M4 7h9m4 0h3M4 17h3m4 0h9M15 5v4M9 15v4',
   },
 ]

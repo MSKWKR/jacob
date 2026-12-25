@@ -6,11 +6,11 @@ from fastapi.testclient import TestClient
 
 from jacob.config import ConfigError, Settings, StorageSettings, load_categories
 from jacob.main import create_app
-from tests.conftest import REPO, TOKEN
+from tests.conftest import LEDGER, REPO, TOKEN
 
 
 def environment(monkeypatch, tmp_path, **values):
-    values = {"TOKEN": TOKEN, "DB_PATH": str(tmp_path / "j.db")} | values
+    values = {"LEDGERS": json.dumps({LEDGER: [TOKEN]}), "DB_PATH": str(tmp_path / "j.db")} | values
     for name, value in values.items():
         if value is not None:
             monkeypatch.setenv(f"JACOB_{name}", value)
@@ -23,18 +23,20 @@ def test_app_starts_from_environment_with_defaults(monkeypatch, tmp_path):
         assert client.get("/health").json() == {"status": "ok"}
     settings = Settings()
     assert settings.confidence_threshold == 0.8
-    assert settings.model == "typesafe/jev-1.14"
+    assert settings.model == "typesafe/jev-1.16"
     assert settings.categories_file == REPO / "config" / "categories.json"
 
 
 @pytest.mark.parametrize(
     ("name", "value"),
     [
-        ("TOKEN", "change-me"),
-        ("TOKEN", "change-me-change-me-change-me-change-me"),
-        ("TOKEN", "short-secret"),
-        ("TOKEN", None),
-        ("TOKEN", ""),
+        ("LEDGERS", "change-me"),
+        ("LEDGERS", '{"personal":["change-me"]}'),
+        ("LEDGERS", '{"personal":["short-secret"]}'),
+        ("LEDGERS", None),
+        ("LEDGERS", ""),
+        ("LEDGERS", json.dumps({LEDGER: [TOKEN], "other": [TOKEN]})),
+        ("LEDGERS", json.dumps({"../other": [TOKEN]})),
         ("APP_DIR", "/nowhere/at/all"),
         ("CONFIDENCE_THRESHOLD", "7"),
     ],

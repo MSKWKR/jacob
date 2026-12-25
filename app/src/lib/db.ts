@@ -12,7 +12,7 @@ class JacobDb extends Dexie {
   meta!: Table<MetaRow, string>
 
   constructor() {
-    super('jacob')
+    super(import.meta.env.MODE === 'demo' ? 'jacob-demo' : 'jacob-private-ledger')
     this.version(1).stores({
       entries: 'id, occurred_on, updated_at, dirty, status',
       item_mappings: 'item, dirty',

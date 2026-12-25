@@ -13,9 +13,9 @@ _API = "/api/"
 
 
 class Guard:
-    def __init__(self, app, *, token: str, max_body: int = MAX_BODY):
+    def __init__(self, app, *, credentials: list[tuple[bytes, str]], max_body: int = MAX_BODY):
         self.app = app
-        self.token = token.encode()
+        self.credentials = credentials
         self.max_body = max_body
 
     async def __call__(self, scope, receive, send):
@@ -30,16 +30,26 @@ class Guard:
         if not _same_origin(headers):
             await _error(403, "Origin not allowed", scope, receive, send)
             return
-        if not _public(scope) and not self._authorized(headers):
-            await _error(
-                401,
-                "Invalid or missing token",
-                scope,
-                receive,
-                send,
-                {"WWW-Authenticate": "Bearer"},
-            )
-            return
+        protected = not _public(scope)
+        if protected:
+            ledger = self._authenticate(headers)
+            if ledger is None:
+                await _error(
+                    401,
+                    "Invalid or missing token",
+                    scope,
+                    receive,
+                    send,
+                    {"WWW-Authenticate": "Bearer"},
+                )
+                return
+            if (
+                scope["path"] != "/api/v1/session"
+                and _header(headers, b"x-jacob-ledger") != ledger.encode()
+            ):
+                await _error(403, "Ledger mismatch", scope, receive, send)
+                return
+            scope.setdefault("state", {})["ledger"] = ledger
 
         body = await self._read_body(headers, receive)
         if body is None:
@@ -58,7 +68,13 @@ class Guard:
 
         async def track(message):
             nonlocal started
-            started = started or message["type"] == "http.response.start"
+            if message["type"] == "http.response.start":
+                started = True
+                if protected:
+                    headers = [
+                        (key, value) for key, value in message["headers"] if key != b"cache-control"
+                    ]
+                    message = {**message, "headers": [*headers, (b"cache-control", b"no-store")]}
             await send(message)
 
         try:
@@ -72,10 +88,15 @@ class Guard:
             if not started:
                 await _error(500, "Internal server error", scope, receive, send)
 
-    def _authorized(self, headers) -> bool:
-        value = next((v for name, v in headers if name == b"authorization"), b"")
-        scheme, _, token = value.partition(b" ")
-        return scheme.lower() == b"bearer" and hmac.compare_digest(token, self.token)
+    def _authenticate(self, headers) -> str | None:
+        scheme, _, token = _header(headers, b"authorization").partition(b" ")
+        if scheme.lower() != b"bearer" or len(token) != 64:
+            return None
+        ledger = None
+        for candidate, owner in self.credentials:
+            if hmac.compare_digest(token, candidate):
+                ledger = owner
+        return ledger
 
     async def _read_body(self, headers, receive) -> bytes | None:
         """Read the whole body, or return None as soon as it is known to exceed the limit."""
@@ -97,6 +118,10 @@ class Guard:
 def _public(scope) -> bool:
     """The health check and the app's own files. They hold no data."""
     return scope["method"] in ("GET", "HEAD") and not scope["path"].startswith(_API)
+
+
+def _header(headers, key: bytes) -> bytes:
+    return next((value for name, value in headers if name == key), b"")
 
 
 def _same_origin(headers) -> bool:

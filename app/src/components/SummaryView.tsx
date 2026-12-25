@@ -1,3 +1,4 @@
+import { categoryLabel, t } from '../lib/locale'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { monthOf } from '../lib/dates'
@@ -40,13 +41,13 @@ export function SummaryView({ today }: { today: string }) {
     <>
       <div className="lid">
         <div className="months">
-          <button type="button" aria-label="Previous month" onClick={() => go(-1)}>
+          <button type="button" aria-label={t('Previous month', '上個月')} onClick={() => go(-1)}>
             <Chevron path="M14.5 5.5L8 12l6.5 6.5" />
           </button>
           <h2 aria-live="polite">{formatMonth(month)}</h2>
           <button
             type="button"
-            aria-label="Next month"
+            aria-label={t('Next month', '下個月')}
             disabled={month >= monthOf(latest)}
             onClick={() => go(1)}
           >
@@ -56,7 +57,7 @@ export function SummaryView({ today }: { today: string }) {
         {summary && summary.count > 0 && (
           <p className="total">
             <span>
-              Total, {summary.count} {summary.count === 1 ? 'entry' : 'entries'}
+              {t(`Total, ${summary.count} ${summary.count === 1 ? 'entry' : 'entries'}`, `共 ${summary.count} 筆支出`)}
             </span>
             <span className="num">{formatAmount(summary.total)}</span>
           </p>
@@ -67,8 +68,8 @@ export function SummaryView({ today }: { today: string }) {
       <div className="plate">
         {summary && summary.count === 0 && (
           <p className="empty">
-            No entries in {formatMonth(month)}. On the Entries tab, type{' '}
-            <strong>chicken bento 90</strong> to add one.
+            {t(`No entries in ${formatMonth(month)}. On the Entries tab, type`, `${formatMonth(month)}沒有支出。到「記帳」輸入`)}{' '}
+            <strong>{t('chicken bento 90', '雞腿便當 90')}</strong> {t('to add one.', '即可新增。')}
           </p>
         )}
         {summary && summary.count > 0 && (
@@ -76,15 +77,15 @@ export function SummaryView({ today }: { today: string }) {
             {data!.review > 0 && (
               <p className="flag">
                 {data!.review === 1
-                  ? '1 entry needs review, so its category is only a suggestion.'
-                  : `${data!.review} entries need review, so their categories are only suggestions.`}
+                  ? t('1 entry needs review, so its category is only a suggestion.', '有 1 筆支出待確認，類別為建議值。')
+                  : t(`${data!.review} entries need review, so their categories are only suggestions.`, `有 ${data!.review} 筆支出待確認，類別為建議值。`)}
               </p>
             )}
             <ul className="totals">
               {summary.by_category.map((group) => (
                 <li key={group.category ?? ''}>
                   <CategoryTile category={group.category} />
-                  <span className="item">{group.category ?? 'Uncategorized'}</span>
+                  <span className="item">{group.category === null ? t('Uncategorized', '未分類') : categoryLabel(group.category)}</span>
                   <span className="share num">{formatShare(group.total / summary.total)}</span>
                   <span className="num">{formatAmount(group.total)}</span>
                 </li>

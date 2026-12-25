@@ -1,3 +1,4 @@
+import { t } from '../lib/locale'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { deleteEntry, updateEntry, type EntryPatch } from '../lib/entries'
 import { requestSync } from '../lib/sync'
@@ -98,10 +99,10 @@ export function EditSheet({
     >
       <form onSubmit={save} noValidate>
         <h2 id="sheet-title" ref={heading} tabIndex={-1}>
-          Edit entry
+          {t('Edit entry', '編輯支出')}
         </h2>
         <label className="field">
-          <span>Item</span>
+          <span>{t('Item', '品項')}</span>
           <input
             type="text"
             value={item}
@@ -118,7 +119,7 @@ export function EditSheet({
         </label>
         <FieldError error={error} field="item" />
         <label className="field">
-          <span>Amount</span>
+          <span>{t('Amount', '金額')}</span>
           <input
             type="text"
             inputMode="decimal"
@@ -130,7 +131,7 @@ export function EditSheet({
         </label>
         <FieldError error={error} field="amount" />
         <label className="field">
-          <span>Category</span>
+          <span>{t('Category', '類別')}</span>
           <CategorySelect
             categories={categories}
             current={entry.category}
@@ -142,35 +143,35 @@ export function EditSheet({
         <PaymentChips value={payment} onChange={setPayment} />
         <FieldError error={error} field="payment_method" />
         <label className="field">
-          <span>Date</span>
+          <span>{t('Date', '日期')}</span>
           <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
         </label>
         <FieldError error={error} field="occurred_on" />
         <FieldError error={error} field={null} />
         <div className="actions">
           <button type="submit" className="primary">
-            Save
+            {t('Save', '儲存')}
           </button>
           <button type="button" onClick={() => dialog.current?.close()}>
-            Cancel
+            {t('Cancel', '取消')}
           </button>
         </div>
         <div className="delete">
           {confirming ? (
             <>
-              <p role="status">Delete this entry?</p>
+              <p role="status">{t('Delete this entry?', '要刪除這筆支出嗎？')}</p>
               <div className="actions">
                 <button type="button" className="danger" onClick={remove}>
-                  Yes, delete
+                  {t('Yes, delete', '刪除')}
                 </button>
                 <button type="button" autoFocus onClick={() => setConfirming(false)}>
-                  Keep
+                  {t('Keep', '保留')}
                 </button>
               </div>
             </>
           ) : (
             <button type="button" className="quiet" onClick={() => setConfirming(true)}>
-              Delete
+              {t('Delete', '刪除')}
             </button>
           )}
         </div>

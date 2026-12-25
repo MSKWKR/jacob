@@ -1,3 +1,4 @@
+import { categoryLabel, t } from '../lib/locale'
 import { useState } from 'react'
 import { setCategory } from '../lib/entries'
 import { requestSync } from '../lib/sync'
@@ -40,7 +41,7 @@ function ReviewRow({
       </div>
       <div className="review-actions">
         <CategorySelect
-          aria-label={`Category for ${entry.item}`}
+          aria-label={t(`Category for ${entry.item}`, `${entry.item}的類別`)}
           categories={categories}
           current={entry.category}
           value={value}
@@ -50,10 +51,10 @@ function ReviewRow({
           type="button"
           className="primary"
           disabled={!value}
-          aria-label={`Confirm ${value} for ${entry.item}`}
+          aria-label={t(`Confirm ${value} for ${entry.item}`, `確認將${entry.item}歸類為${categoryLabel(value)}`)}
           onClick={confirm}
         >
-          Confirm
+          {t('Confirm', '確認')}
         </button>
       </div>
       {error && (
@@ -77,7 +78,7 @@ export function ReviewList({
   if (entries.length === 0) return null
   return (
     <section className="review" aria-labelledby="review-heading">
-      <h2 id="review-heading">Needs review</h2>
+      <h2 id="review-heading">{t('Needs review', '待確認')}</h2>
       <ul>
         {entries.map((entry) => (
           <ReviewRow key={entry.id} entry={entry} categories={categories} today={today} />
