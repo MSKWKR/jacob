@@ -8,7 +8,9 @@ import { defineConfig } from 'vitest/config'
 function csp(demo: boolean): Plugin {
   const policy = [
     "default-src 'self'",
-    demo ? "connect-src 'none'" : "connect-src 'self'",
+    demo
+      ? "connect-src 'none'"
+      : "connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com",
     "img-src 'self' data: blob:",
     "style-src 'self' 'unsafe-inline'",
     "object-src 'none'",

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build the image and exercise it through compose.yaml with throwaway settings and data.
-# Needs docker (with compose), curl, openssl and python3; no sudo, no Tailscale, no OpenRouter.
+# Needs docker (with compose), curl, and python3; no sudo, no Tailscale, no OpenRouter, no Firebase.
 # Set JACOB_IMAGE to tag the built image and keep it afterwards.
 set -euo pipefail
 umask 022
@@ -34,7 +34,7 @@ cleanup() {
   # Ledger and backup subdirectories are owned by the container user.
   if [[ -d $tmp/data && -d $tmp/backups ]]; then
     docker run --rm --network none -v "$tmp/data:/data" -v "$tmp/backups:/backups" "$image" \
-      sh -c 'rm -rf /data/ledgers /backups/personal /backups/other' >/dev/null 2>&1 || true
+      sh -c 'rm -rf /data/ledgers /backups/*' >/dev/null 2>&1 || true
   fi
   [[ $keep_image ]] || docker image rm "$image" >/dev/null 2>&1 || true
   rm -rf "$tmp"
@@ -53,32 +53,97 @@ fail() {
   exit 1
 }
 
-token=$(openssl rand -hex 32)
-other_token=$(openssl rand -hex 32)
-mkdir "$tmp/data" "$tmp/backups"
+mkdir "$tmp/data" "$tmp/backups" "$tmp/jwks"
 chmod 0777 "$tmp/data" "$tmp/backups"
 cat >"$tmp/env" <<ENV
-JACOB_LEDGERS='{"personal":["$token"],"other":["$other_token"]}'
+JACOB_FIREBASE_PROJECT_ID=jacob-smoke-test
+JACOB_FIREBASE_API_KEY=fake-smoke-api-key
+JACOB_FIREBASE_JWKS_URL=http://jwks:9999/jwks.json
 TS_AUTHKEY=unused-the-tailscale-service-is-not-started
 JACOB_DATA_DIR=$tmp/data
 JACOB_BACKUP_HOST_DIR=$tmp/backups
 JACOB_IMAGE=$image
 ENV
-cat >"$tmp/override.yaml" <<'YAML'
+cat >"$tmp/override.yaml" <<YAML
 services:
+  jwks:
+    image: $image
+    command: ["python", "-m", "http.server", "9999", "--directory", "/jwks"]
+    user: "10001:10001"
+    read_only: true
+    healthcheck: { disable: true }
+    volumes:
+      - $tmp/jwks:/jwks:ro
   jacob:
     ports: ["127.0.0.1::8787"]
+    depends_on:
+      - jwks
 YAML
 
 say "build the image"
 compose build jacob
 
-say "placeholder token refuses to start"
+say "mint ephemeral Firebase test tokens and JWKS"
+tokens_json=$(docker run --rm -i --network none "$image" python - <<'PY'
+import json, time
+import jwt
+from cryptography.hazmat.primitives.asymmetric import rsa
+from jacob.firebase_auth import ledger_id_for_uid
+
+project = "jacob-smoke-test"
+kid = "smoke-kid-1"
+key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+pub = json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(key.public_key()))
+pub.update({"kid": kid, "use": "sig", "alg": "RS256"})
+now = int(time.time())
+
+def mint(uid, email, verified):
+    return jwt.encode(
+        {
+            "iss": f"https://securetoken.google.com/{project}",
+            "aud": project,
+            "sub": uid,
+            "email": email,
+            "email_verified": verified,
+            "auth_time": now - 10,
+            "iat": now - 10,
+            "exp": now + 3600,
+        },
+        key,
+        algorithm="RS256",
+        headers={"kid": kid},
+    )
+
+print(json.dumps({
+    "jwks": {"keys": [pub]},
+    "personal_token": mint("smoke-alice", "alice@example.com", True),
+    "personal_ledger": ledger_id_for_uid("smoke-alice"),
+    "other_token": mint("smoke-bob", "bob@example.com", True),
+    "other_ledger": ledger_id_for_uid("smoke-bob"),
+    "unverified_token": mint("smoke-unverified", "new@example.com", False),
+}))
+PY
+)
+
+# json EXPRESSION: evaluate a Python expression on the JSON from stdin (as `d`).
+json() {
+  python3 -I -c 'import json, sys; d = json.load(sys.stdin); print(eval(sys.argv[1]))' "$1"
+}
+
+python3 -I -c 'import json, sys; d = json.loads(sys.argv[1]); print(json.dumps(d["jwks"]))' \
+  "$tokens_json" >"$tmp/jwks/jwks.json"
+token=$(json 'd["personal_token"]' <<<"$tokens_json")
+personal_ledger=$(json 'd["personal_ledger"]' <<<"$tokens_json")
+other_token=$(json 'd["other_token"]' <<<"$tokens_json")
+other_ledger=$(json 'd["other_ledger"]' <<<"$tokens_json")
+unverified_token=$(json 'd["unverified_token"]' <<<"$tokens_json")
+
+say "placeholder config refuses to start"
 code=0
 output=$(timeout 60 docker run --name "$project-placeholder" --network none \
-  -e 'JACOB_LEDGERS={"personal":["FILL_IN"]}' "$image" 2>&1) || code=$?
-((code != 0 && code != 124)) || fail "server started with the placeholder token (exit $code)"
-grep -q "JACOB_LEDGERS" <<<"$output" || fail "no JACOB_LEDGERS message: $output"
+  -e 'JACOB_FIREBASE_PROJECT_ID=FILL_IN' -e 'JACOB_FIREBASE_API_KEY=FILL_IN' "$image" 2>&1) || code=$?
+((code != 0 && code != 124)) || fail "server started with placeholder config (exit $code)"
+grep -q "JACOB_FIREBASE_PROJECT_ID" <<<"$output" || fail "no JACOB_FIREBASE_PROJECT_ID message: $output"
 
 base=""
 start() {
@@ -93,14 +158,9 @@ status_of() {
 # sync ENTRIES_JSON: push the rows and pull everything.
 sync() {
   curl -fsS --max-time 10 "$base/api/v1/sync" \
-    -H "Authorization: Bearer ${2:-$token}" -H "X-Jacob-Ledger: ${3:-personal}" \
+    -H "Authorization: Bearer ${2:-$token}" -H "X-Jacob-Ledger: ${3:-$personal_ledger}" \
     -H "Origin: $base" -H "Content-Type: application/json" \
     -d "{\"since\":null,\"server_id\":null,\"changes\":{\"entries\":$1,\"item_mappings\":[]}}"
-}
-
-# json EXPRESSION: evaluate a Python expression on the JSON from stdin (as `d`).
-json() {
-  python3 -I -c 'import json, sys; d = json.load(sys.stdin); print(eval(sys.argv[1]))' "$1"
 }
 
 entry() { # deleted updated_at
@@ -113,18 +173,19 @@ entry() { # deleted updated_at
 deleted_flags='[e["deleted"] for e in d["changes"]["entries"] if e["item"] == "smoke tea"]'
 
 say "start server and backup"
-start jacob backup
+start jwks jacob backup
 
-say "health and authentication"
+say "health, auth-config, and Firebase authentication"
 [[ $(curl -fsS --max-time 10 "$base/health") == '{"status":"ok"}' ]] || fail "/health"
+auth_cfg=$(curl -fsS --max-time 10 "$base/api/v1/auth-config")
+[[ $(json 'd["projectId"]' <<<"$auth_cfg") == "jacob-smoke-test" ]] || fail "/api/v1/auth-config"
 [[ $(status_of -X POST "$base/api/v1/sync") == 401 ]] || fail "no token was not 401"
 [[ $(status_of -X POST -H "Authorization: Bearer wrong" "$base/api/v1/sync") == 401 ]] ||
   fail "wrong token was not 401"
-case $(status_of -X POST -H "Authorization: Bearer $token" -H 'X-Jacob-Ledger: personal' \
-  "$base/api/v1/photo") in
-  404|405) ;;
-  *) fail "obsolete photo endpoint still responds to uploads" ;;
-esac
+[[ $(status_of -X POST -H "Authorization: Bearer $unverified_token" "$base/api/v1/session") == 403 ]] ||
+  fail "unverified email was not 403"
+session_out=$(curl -fsS --max-time 10 -X POST -H "Authorization: Bearer $token" "$base/api/v1/session")
+[[ $(json 'd["ledger"]' <<<"$session_out") == "$personal_ledger" ]] || fail "session ledger mismatch"
 
 say "the app is served, and only to its own origin"
 page=$(curl -fsS --max-time 10 "$base/")
@@ -137,8 +198,8 @@ script=$(grep -o '/assets/[^"]*\.js' <<<"$page" | head -1)
 
 say "sync round trip survives recreation"
 server_id=$(sync "[$(entry 0 2026-01-31T08:00:00.000Z)]" | json 'd["server_id"]')
-[[ $(sync '[]' "$other_token" other | json 'len(d["changes"]["entries"])') == 0 ]] || fail "ledger leak"
-[[ $(status_of -X POST -H "Authorization: Bearer $other_token" -H "X-Jacob-Ledger: personal" "$base/api/v1/sync") == 403 ]] ||
+[[ $(sync '[]' "$other_token" "$other_ledger" | json 'len(d["changes"]["entries"])') == 0 ]] || fail "ledger leak"
+[[ $(status_of -X POST -H "Authorization: Bearer $other_token" -H "X-Jacob-Ledger: $personal_ledger" "$base/api/v1/sync") == 403 ]] ||
   fail "foreign ledger was not rejected"
 start --force-recreate jacob
 pulled=$(sync '[]')
@@ -161,7 +222,7 @@ done
 say "backup container: no network, no secrets, local time"
 [[ $(docker inspect -f '{{.HostConfig.NetworkMode}}' "$(compose ps -q backup)") == none ]] ||
   fail "backup has a network"
-compose exec -T backup sh -ec '! env | grep -Eq "^(JACOB_LEDGERS|JACOB_OPENROUTER|TS_)"' ||
+compose exec -T backup sh -ec '! env | grep -Eq "^(JACOB_FIREBASE|JACOB_OPENROUTER|TS_)"' ||
   fail "backup container has secrets"
 [[ $(compose exec -T backup python -c 'import time; print(time.strftime("%z"))') == +0800 ]] ||
   fail "TZ is not applied"
@@ -173,11 +234,11 @@ grep -q 'GET /health HTTP' <<<"$logs" || fail "no access log"
 ! grep -q 'do-not-log' <<<"$logs" || fail "query string was logged"
 
 say "backup run"
-output=$(compose exec -T backup python backup.py run --ledger personal)
+output=$(compose exec -T backup python backup.py run --ledger "$personal_ledger")
 backup_file=$(sed -n 's/^Backup written: //p' <<<"$output")
-[[ $backup_file == /backups/personal/jacob-*.db && -f $tmp/backups/personal/${backup_file##*/} ]] ||
+[[ $backup_file == "/backups/$personal_ledger/jacob-"*.db && -f "$tmp/backups/$personal_ledger/${backup_file##*/}" ]] ||
   fail "no backup: $output"
-[[ $(stat -c %a "$tmp/backups/personal/${backup_file##*/}") == 640 ]] || fail "backup mode is not 640"
+[[ $(stat -c %a "$tmp/backups/$personal_ledger/${backup_file##*/}") == 640 ]] || fail "backup mode is not 640"
 
 say "restore"
 sync "[$(entry 1 2026-01-31T09:00:00.000Z)]" >/dev/null
@@ -186,9 +247,9 @@ timeout 30 docker stop -t 20 "$backup_id" >/dev/null
 [[ $(docker inspect -f '{{.State.ExitCode}}' "$backup_id") == 0 ]] ||
   fail "backup did not exit cleanly on SIGTERM"
 compose stop jacob
-compose run --rm -T backup python backup.py restore "$backup_file" --ledger personal --yes
+compose run --rm -T backup python backup.py restore "$backup_file" --ledger "$personal_ledger" --yes
 [[ -z $(compose ps -q --status running jacob) ]] || fail "restore started the server"
-start jacob backup
+start jwks jacob backup
 pulled=$(sync '[]')
 [[ $(json "$deleted_flags" <<<"$pulled") == "[0]" ]] || fail "restore did not bring the entry back"
 [[ $(json 'd["server_id"]' <<<"$pulled") != "$server_id" ]] || fail "server_id was not renewed"
@@ -199,7 +260,7 @@ printf 'item,expected_category\nsmoke bento,Food\n' >"$tmp/accuracy.csv"
 : >"$tmp/import.toml"
 output=$(compose run --rm -T -v "$tmp/file.csv:/import/file.csv:ro" \
   -v "$tmp/import.toml:/import/import.toml:ro" \
-  jacob python import_csv.py /import/file.csv --ledger personal --config /import/import.toml)
+  jacob python import_csv.py /import/file.csv --ledger "$personal_ledger" --config /import/import.toml)
 grep -q "Added: 1 entries" <<<"$output" || fail "import: $output"
 code=0
 output=$(compose run --rm -T -v "$tmp/accuracy.csv:/import/accuracy.csv:ro" \

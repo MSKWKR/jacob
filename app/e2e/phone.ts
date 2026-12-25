@@ -24,13 +24,14 @@ export async function serviceWorkerReady(page: Page): Promise<void> {
   })
 }
 
-export async function saveAndTest(page: Page, token: string): Promise<void> {
-  await page.getByLabel('Device code', { exact: true }).fill(token)
-  await page.getByRole('button', { name: 'Connect' }).click()
+export async function signInAs(page: Page, email: string, password: string): Promise<void> {
+  await page.getByLabel('Email', { exact: true }).fill(email)
+  await page.getByLabel('Password', { exact: true }).fill(password)
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
 }
 
 export async function connect(page: Page, server: ApiServer): Promise<void> {
-  await saveAndTest(page, server.token)
+  await signInAs(page, server.email, server.password)
   await expect(page.getByRole('banner').getByRole('status')).toHaveText('Synced')
   await expect(page.getByRole('tab', { name: 'Entries' })).toBeVisible()
 }

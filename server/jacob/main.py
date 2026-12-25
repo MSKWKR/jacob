@@ -1,6 +1,7 @@
 import logging
 import os
 import sqlite3
+import threading
 from contextlib import asynccontextmanager, closing
 from typing import Annotated
 from urllib.parse import quote
@@ -13,12 +14,26 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
 from jacob import classify, db, summary, sync
-from jacob.auth import Guard
+from jacob.auth import Guard, TokenVerifier
 from jacob.config import ConfigError, Settings, load_categories, load_settings
+from jacob.firebase_auth import FirebaseVerifier
 from jacob.models import ClassifyRequest, ClassifyResponse, SyncRequest, SyncResponse
 from jacob.webapp import WebApp
 
 log = logging.getLogger(__name__)
+
+
+def _prepare_ledger_dir(settings: Settings) -> None:
+    root = settings.ledger_root
+    try:
+        root.mkdir(parents=True, exist_ok=True)
+        if not root.is_dir() or not os.access(root, os.W_OK):
+            raise PermissionError
+    except OSError as exc:
+        raise ConfigError(
+            f"Cannot use the ledger directory at {root} ({type(exc).__name__}): check "
+            "JACOB_DB_PATH / JACOB_LEDGER_DIR and that it is writable by the server user"
+        ) from None
 
 
 def _prepare_database(settings: Settings) -> None:
@@ -39,31 +54,58 @@ def _prepare_database(settings: Settings) -> None:
         ) from None
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None, *, verify_token: TokenVerifier | None = None
+) -> FastAPI:
     settings = settings or load_settings()
     categories = load_categories(settings.categories_file)
     names = [category.name for category in categories]
-    ledgers = {name: settings.for_ledger(name) for name in settings.ledgers}
-    for ledger in ledgers.values():
-        _prepare_database(ledger)
+    _prepare_ledger_dir(settings)
     if not settings.openrouter_api_key.get_secret_value():
         log.warning("JACOB_OPENROUTER_API_KEY is not set: classification is disabled")
+
+    ledger_lock = threading.Lock()
+    active_ledgers: dict[str, Settings] = {}
+
+    def _ledger(ledger_id: str) -> Settings:
+        cached = active_ledgers.get(ledger_id)
+        if cached is not None and cached.db_path.is_file():
+            return cached
+        with ledger_lock:
+            target = settings.for_ledger(ledger_id)
+            if not target.db_path.is_file():
+                _prepare_database(target)
+            active_ledgers[ledger_id] = target
+            return target
+
+    verifier_holder: dict[str, FirebaseVerifier] = {}
+
+    async def _verify(token: str):
+        if verify_token is not None:
+            return await verify_token(token)
+        verifier = verifier_holder.get("default")
+        if verifier is None:
+            verifier = FirebaseVerifier(
+                settings.firebase_project_id,
+                jwks_url=settings.firebase_jwks_url,
+            )
+            verifier_holder["default"] = verifier
+        return await verifier.verify(token)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         async with httpx.AsyncClient() as client:
             app.state.http = client
+            if verify_token is None:
+                verifier_holder["default"] = FirebaseVerifier(
+                    settings.firebase_project_id,
+                    jwks_url=settings.firebase_jwks_url,
+                    http_client=client,
+                )
             yield
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
-    app.add_middleware(
-        Guard,
-        credentials=[
-            (token.get_secret_value().encode(), name)
-            for name, devices in settings.ledgers.items()
-            for token in devices
-        ],
-    )
+    app.add_middleware(Guard, verify_token=_verify)
 
     @app.exception_handler(RequestValidationError)
     async def invalid(request: Request, exc: RequestValidationError):
@@ -82,9 +124,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/health")
     def health():
+        root = settings.ledger_root
+        if not root.is_dir() or not os.access(root, os.W_OK):
+            log.error("health check failed: ledger directory unavailable")
+            return JSONResponse({"status": "error"}, 503)
         try:
             # mode=rw so that a missing database is reported instead of silently created
-            for ledger in ledgers.values():
+            for ledger in list(active_ledgers.values()):
                 uri = f"file:{quote(str(ledger.db_path.resolve()))}?mode=rw"
                 with closing(sqlite3.connect(uri, uri=True, timeout=5.0)) as conn:
                     db.check_ledger(conn, ledger.ledger)
@@ -93,13 +139,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return JSONResponse({"status": "error"}, 503)
         return {"status": "ok"}
 
+    @app.get("/api/v1/auth-config")
+    def auth_config():
+        return {
+            "apiKey": settings.firebase_api_key,
+            "authDomain": settings.effective_firebase_auth_domain,
+            "projectId": settings.firebase_project_id,
+        }
+
     @app.post("/api/v1/session")
     def session(request: Request):
-        return {"ledger": request.state.ledger}
+        _ledger(request.state.ledger)
+        return {"ledger": request.state.ledger, "email": request.state.email}
 
     @app.post("/api/v1/sync")
     def sync_route(body: SyncRequest, request: Request) -> SyncResponse:
-        ledger = ledgers[request.state.ledger]
+        ledger = _ledger(request.state.ledger)
         with closing(db.connect(ledger.db_path)) as conn:
             db.check_ledger(conn, ledger.ledger)
             return sync.run_sync(conn, body, names)
@@ -109,7 +164,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return await classify.classify(
             body,
             client=request.app.state.http,
-            settings=ledgers[request.state.ledger],
+            settings=_ledger(request.state.ledger),
             categories=categories,
         )
 
@@ -117,7 +172,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def summary_route(
         request: Request, month: Annotated[str, Query(pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$")]
     ):
-        ledger = ledgers[request.state.ledger]
+        ledger = _ledger(request.state.ledger)
         with closing(db.connect(ledger.db_path)) as conn:
             db.check_ledger(conn, ledger.ledger)
             rows = conn.execute(

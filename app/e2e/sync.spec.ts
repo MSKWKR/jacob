@@ -7,7 +7,7 @@ import {
   openApp,
   openEntry,
   row,
-  saveAndTest,
+  signInAs,
   today,
 } from './phone'
 
@@ -15,7 +15,7 @@ test.beforeEach(async ({ page }) => {
   await openApp(page)
 })
 
-test('classifies a new entry once the server is configured', async ({ page, server }) => {
+test('classifies a new entry once signed in', async ({ page, server }) => {
   await connect(page, server)
   await page.getByRole('group', { name: 'Payment' }).getByRole('radio', { name: 'Cash' }).check()
 
@@ -116,9 +116,10 @@ test('a fresh phone gets everything back from the server', async ({ page, browse
   // A new context has no IndexedDB, cache or service worker: the wiped phone.
   await page.close()
   const fresh = await browser.newContext()
+  await server.firebase.attach(fresh)
   const phone = await fresh.newPage()
   await openApp(phone)
-  await expect(phone.getByRole('heading', { name: 'Set up this device' })).toBeVisible()
+  await expect(phone.getByRole('heading', { name: 'Sign in' })).toBeVisible()
   await connect(phone, server)
 
   await expect(row(phone, /chicken bento 90 Food/)).toBeVisible()
@@ -190,27 +191,58 @@ test('entries stay pending while the server is down, then get classified', async
     .toEqual([{ item: 'chicken bento', category: 'Food', status: 'ok' }])
 })
 
-test('says so when the device code is wrong', async ({ page }) => {
-  await saveAndTest(page, 'x'.repeat(64))
+test('sign up requires email verification before unlocking the ledger', async ({ page, server }) => {
+  await page.getByRole('button', { name: 'Create account', exact: true }).click()
+  await page.getByLabel('Email', { exact: true }).fill('carol@example.com')
+  await page.getByLabel('Password', { exact: true }).fill('secret123')
+  await page.getByRole('button', { name: 'Create account', exact: true }).click()
 
-  await expect(page.getByRole('alert')).toHaveText('The server rejected the device code.')
-  await expect(page.getByRole('tablist')).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Verify your email' })).toBeVisible()
+  expect(server.firebase.sentEmails).toContainEqual({
+    type: 'VERIFY_EMAIL',
+    email: 'carol@example.com',
+  })
+
+  await page.getByRole('button', { name: 'I verified my email', exact: true }).click()
+  await expect(page.getByText(/Your email is not verified yet/)).toBeVisible()
+
+  server.firebase.verifyEmail('carol@example.com')
+  await page.getByRole('button', { name: 'I verified my email', exact: true }).click()
+  await expect(page.getByRole('tab', { name: 'Entries' })).toBeVisible()
+  await expect(page.getByRole('banner').getByRole('status')).toHaveText('Synced')
 })
 
-test('refuses to send local entries to another ledger when changing the device code', async ({ page, browser, server }) => {
+test('shows an error for wrong password and supports password reset', async ({ page, server }) => {
+  await signInAs(page, server.email, 'wrong-password')
+  await expect(page.getByRole('alert')).toHaveText('Incorrect email or password.')
+  await expect(page.getByRole('tablist')).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Forgot password?', exact: true }).click()
+  await page.getByRole('button', { name: 'Send reset email', exact: true }).click()
+  await expect(page.getByText(/Password reset email sent/)).toBeVisible()
+  expect(server.firebase.sentEmails).toContainEqual({
+    type: 'PASSWORD_RESET',
+    email: server.email,
+  })
+})
+
+test('isolates ledgers between accounts and clears local data on sign out', async ({
+  page,
+  browser,
+  server,
+}) => {
   await connect(page, server)
   await add(page, 'chicken bento 90')
-  await goTo(page, 'Settings')
-  await page.getByLabel('Device code').fill(server.otherToken)
-  await page.getByRole('button', { name: 'Update code' }).click()
-  await expect(page.getByRole('alert')).toHaveText('This device code belongs to another ledger.')
+  await expect(row(page, /chicken bento 90 Food/)).toBeVisible()
 
   const other = await browser.newContext({ locale: 'zh-TW' })
+  await server.firebase.attach(other)
   try {
     const phone = await other.newPage()
     await openApp(phone)
-    await phone.getByLabel('裝置代碼').fill(server.otherToken)
-    await phone.getByRole('button', { name: '連接' }).click()
+    await phone.getByLabel('電子郵件', { exact: true }).fill(server.otherEmail)
+    await phone.getByLabel('密碼', { exact: true }).fill(server.otherPassword)
+    await phone.getByRole('button', { name: '登入', exact: true }).click()
     await expect(phone.getByRole('tab', { name: '記帳' })).toBeVisible()
     await expect(phone.getByText('chicken bento')).toHaveCount(0)
     await phone.getByRole('textbox', { name: '買了什麼？' }).fill('雞腿便當９０元')
@@ -220,4 +252,9 @@ test('refuses to send local entries to another ledger when changing the device c
   } finally {
     await other.close()
   }
+
+  await goTo(page, 'Settings')
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click()
+  await page.getByRole('button', { name: 'Yes, sign out', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
 })

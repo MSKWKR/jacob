@@ -1,13 +1,12 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
 import { getBackupStatus } from '../lib/backupStatus'
-import { ApiError } from '../lib/api'
+import { signOut } from '../lib/firebaseAuth'
 import { t } from '../lib/locale'
 import { dirtyCount } from '../lib/queries'
-import { getSettings, pairDevice } from '../lib/settings'
+import { getSettings } from '../lib/settings'
 import { syncNow } from '../lib/sync'
 import { DataFiles } from './DataFiles'
-import { toFormError } from './errors'
 import { formatDateTime } from './format'
 import { SyncReport } from './SyncReport'
 
@@ -20,70 +19,22 @@ const PERSISTENCE: Record<Persistence, string> = {
   unsupported: t('This browser lacks persistent storage. Keep a backup.', '此瀏覽器不支援持久儲存。請保留備份。'),
 }
 
-export function DeviceForm({ paired = false }: { paired?: boolean }) {
-  const demo = import.meta.env.MODE === 'demo'
-  const [token, setToken] = useState('')
-  const [visible, setVisible] = useState(false)
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-
-  async function save(event: FormEvent) {
-    event.preventDefault()
-    setError('')
-    setBusy(true)
-    try {
-      await pairDevice(demo ? 'demo' : token)
-      setToken('')
-      await syncNow()
-    } catch (failure) {
-      setError(failure instanceof ApiError && failure.kind === 'unreachable'
-        ? t('Server unreachable. Turn on Tailscale and try again.', '無法連上伺服器。請開啟 Tailscale 後再試一次。')
-        : toFormError(failure).message)
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <form onSubmit={save} noValidate>
-      {!demo && <div className="token">
-        <label className="field">
-          <span>{t('Device code', '裝置代碼')}</span>
-          <input
-            type={visible ? 'text' : 'password'}
-            value={token}
-            onChange={(e) => setToken(e.target.value)}
-            autoCapitalize="off"
-            autoCorrect="off"
-            autoComplete="off"
-            spellCheck={false}
-          />
-        </label>
-        <button type="button" aria-pressed={visible} onClick={() => setVisible(!visible)}>
-          {visible ? t('Hide', '隱藏') : t('Show', '顯示')}
-        </button>
-      </div>}
-      {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
-      <div className="actions">
-        {(!demo || !paired) && <button type="submit" className="primary" disabled={busy || (!demo && !token.trim())}>
-          {demo ? t('Open demo', '開啟測試版') : paired ? t('Update code', '更新代碼') : t('Connect', '連接')}
-        </button>}
-        {paired && <button type="button" onClick={() => void syncNow()}>
-          {t('Sync now', '立即同步')}
-        </button>}
-      </div>
-    </form>
-  )
-}
-
 export function SettingsView({ persistence, today }: { persistence: Persistence; today: string }) {
   const settings = useLiveQuery(getSettings)
   const backup = useLiveQuery(() => getBackupStatus(), [today])
   const unsynced = useLiveQuery(dirtyCount)
+  const [confirmSignOut, setConfirmSignOut] = useState(false)
+  const [busy, setBusy] = useState(false)
+
+  async function doSignOut() {
+    setBusy(true)
+    try {
+      await signOut()
+    } finally {
+      setBusy(false)
+      setConfirmSignOut(false)
+    }
+  }
 
   return (
     <>
@@ -108,12 +59,53 @@ export function SettingsView({ persistence, today }: { persistence: Persistence;
       </section>
       <div className="plate">
         <DataFiles />
-        <section aria-labelledby="server-heading">
-          <h2 id="server-heading">{t('Server', '伺服器')}</h2>
-          {settings && <>
-            <p>{t('Ledger', '帳本')}：{settings.ledger}</p>
-            <DeviceForm paired />
-          </>}
+        <section aria-labelledby="account-heading">
+          <h2 id="account-heading">{t('Account', '帳號')}</h2>
+          {settings && (
+            <>
+              <p>
+                {t('Signed in as', '已登入帳號')}：{settings.email ?? settings.ledger}
+              </p>
+              <div className="actions">
+                <button type="button" onClick={() => void syncNow()}>
+                  {t('Sync now', '立即同步')}
+                </button>
+                {import.meta.env.MODE !== 'demo' && !confirmSignOut && (
+                  <button type="button" className="quiet" onClick={() => setConfirmSignOut(true)}>
+                    {t('Sign out', '登出')}
+                  </button>
+                )}
+              </div>
+              {confirmSignOut && (
+                <div className="delete">
+                  <p role="status">
+                    {(unsynced ?? 0) > 0
+                      ? t(
+                          `You have ${unsynced} unsynced changes. Signing out clears local data on this device.`,
+                          `您還有 ${unsynced} 筆變更尚未同步。登出會清除此裝置上的本機資料。`,
+                        )
+                      : t(
+                          'Sign out and clear local data on this device?',
+                          '要登出並清除此裝置上的本機資料嗎？',
+                        )}
+                  </p>
+                  <div className="actions">
+                    <button
+                      type="button"
+                      className="danger"
+                      disabled={busy}
+                      onClick={() => void doSignOut()}
+                    >
+                      {t('Yes, sign out', '確定登出')}
+                    </button>
+                    <button type="button" disabled={busy} onClick={() => setConfirmSignOut(false)}>
+                      {t('Cancel', '取消')}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </>
+          )}
           <SyncReport />
         </section>
       </div>

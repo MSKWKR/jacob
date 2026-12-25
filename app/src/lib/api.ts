@@ -1,6 +1,12 @@
 import { t } from './locale'
 
-export type ApiErrorKind = 'unauthorized' | 'wrong_ledger' | 'forbidden_origin' | 'unreachable' | 'server'
+export type ApiErrorKind =
+  | 'unauthorized'
+  | 'unverified_email'
+  | 'wrong_ledger'
+  | 'forbidden_origin'
+  | 'unreachable'
+  | 'server'
 
 /** Messages never include the token or the underlying fetch error, which can quote headers. */
 export class ApiError extends Error {
@@ -10,6 +16,40 @@ export class ApiError extends Error {
     super(message)
     this.name = 'ApiError'
     this.kind = kind
+  }
+}
+
+export async function getJson(path: string, timeoutMs: number): Promise<unknown> {
+  if (import.meta.env.MODE === 'demo') {
+    const { demoResponse } = await import('./demo')
+    return demoResponse(path, null)
+  }
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    const response = await fetch(path, {
+      method: 'GET',
+      signal: controller.signal,
+      cache: 'no-store',
+      redirect: 'error',
+    })
+    if (response.status === 403) {
+      throw new ApiError('forbidden_origin', t('The server refused this address.', '伺服器拒絕了這個網址。'))
+    }
+    if (!response.ok) {
+      throw new ApiError('server', t(`The server answered ${response.status}.`, `伺服器回傳錯誤 ${response.status}。`))
+    }
+    const text = await response.text()
+    try {
+      return JSON.parse(text) as unknown
+    } catch {
+      throw new ApiError('server', t('The server sent an unreadable answer.', '無法讀取伺服器的回應。'))
+    }
+  } catch (error) {
+    if (error instanceof ApiError) throw error
+    throw new ApiError('unreachable', t('The server could not be reached.', '無法連上伺服器。'))
+  } finally {
+    clearTimeout(timer)
   }
 }
 
@@ -23,9 +63,9 @@ export async function postJson(
     const { demoResponse } = await import('./demo')
     return demoResponse(path, body)
   }
-  // Anything else cannot be sent in a header, and cannot be the server's token.
+  // Anything else cannot be sent in a header, and cannot be a valid token.
   if (!/^[\x21-\x7e]+$/.test(server.token)) {
-    throw new ApiError('unauthorized', t('The device code contains invalid characters.', '裝置代碼含有無效字元。'))
+    throw new ApiError('unauthorized', t('Session expired. Please sign in again.', '登入狀態已過期，請重新登入。'))
   }
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
@@ -43,16 +83,22 @@ export async function postJson(
       cache: 'no-store',
       redirect: 'error',
     })
-    if (response.status === 401)
-      throw new ApiError('unauthorized', t('The server rejected the device code.', '伺服器拒絕了這組裝置代碼。'))
+    if (response.status === 401) {
+      throw new ApiError('unauthorized', t('Session expired. Please sign in again.', '登入狀態已過期，請重新登入。'))
+    }
     if (response.status === 403) {
       const error = await response.json().catch(() => null)
+      if (error?.detail === 'Email not verified') {
+        throw new ApiError('unverified_email', t('Please verify your email address first.', '請先完成電子郵件驗證。'))
+      }
       if (error?.detail === 'Ledger mismatch') {
-        throw new ApiError('wrong_ledger', t('This device code belongs to another ledger.', '此裝置代碼屬於其他帳本。'))
+        throw new ApiError('wrong_ledger', t('This account belongs to another ledger.', '此帳號屬於其他帳本。'))
       }
       throw new ApiError('forbidden_origin', t('The server refused this address.', '伺服器拒絕了這個網址。'))
     }
-    if (!response.ok) throw new ApiError('server', t(`The server answered ${response.status}.`, `伺服器回傳錯誤 ${response.status}。`))
+    if (!response.ok) {
+      throw new ApiError('server', t(`The server answered ${response.status}.`, `伺服器回傳錯誤 ${response.status}。`))
+    }
     const text = await response.text()
     try {
       return JSON.parse(text) as unknown

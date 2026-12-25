@@ -1,6 +1,7 @@
 import { ApiError, postJson, type ApiErrorKind } from './api'
 import { bumpIso, nowIso } from './dates'
 import { db, getMeta, setMeta } from './db'
+import { getValidIdToken } from './firebaseAuth'
 import { entryBeats, mappingBeats, pickEntry, pickMapping } from './merge'
 import { normalize } from './normalize'
 import { getSettings, type Settings } from './settings'
@@ -132,6 +133,24 @@ async function apply(response: SyncResponse, sent: Rows, refused: boolean): Prom
   })
 }
 
+async function postAuthenticated(
+  settings: Settings,
+  path: string,
+  body: unknown,
+  timeoutMs: number,
+): Promise<unknown> {
+  const token = settings.refreshToken ? await getValidIdToken() : settings.token
+  try {
+    return await postJson({ token, ledger: settings.ledger }, path, body, timeoutMs)
+  } catch (error) {
+    if (error instanceof ApiError && error.kind === 'unauthorized' && settings.refreshToken) {
+      const refreshed = await getValidIdToken(true)
+      return await postJson({ token: refreshed, ledger: settings.ledger }, path, body, timeoutMs)
+    }
+    throw error
+  }
+}
+
 /** Pushes all dirty rows and pulls server changes. Always makes at least one request. */
 async function exchange(settings: Settings): Promise<void> {
   let queue = await dirtyRows()
@@ -149,7 +168,9 @@ async function exchange(settings: Settings): Promise<void> {
         item_mappings: sent.mappings.map(pickMapping),
       },
     }
-    const response = parseResponse(await postJson(settings, '/api/v1/sync', body, SYNC_TIMEOUT))
+    const response = parseResponse(
+      await postAuthenticated(settings, '/api/v1/sync', body, SYNC_TIMEOUT),
+    )
     await apply(response, sent, resynced && response.full_resync)
     if (response.full_resync) {
       // One resync per run. A second one waits for a later, debounced run: not backed up yet.
@@ -223,7 +244,7 @@ async function classifyPending(settings: Settings): Promise<void> {
   for (const [key, { item, amount }] of shuffle([...items]).slice(0, CLASSIFY_LIMIT)) {
     if (again || failed >= MAX_FAILURES) break
     try {
-      const result = await postJson(
+      const result = await postAuthenticated(
         settings,
         '/api/v1/classify',
         { item, amount },
@@ -245,11 +266,11 @@ async function classifyPending(settings: Settings): Promise<void> {
 async function runOnce(): Promise<void> {
   try {
     const settings = await getSettings()
-    if (!settings.token || !settings.ledger) {
+    if (!settings.ledger || !settings.emailVerified || (!settings.token && !settings.refreshToken)) {
       setState({
         status: 'error',
         error: 'not_configured',
-        message: 'Add the token in Settings.',
+        message: 'Sign in to sync.',
       })
       return
     }

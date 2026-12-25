@@ -1,5 +1,6 @@
 import json
 import os
+import time
 import uuid
 from pathlib import Path
 
@@ -7,13 +8,54 @@ import pytest
 from fastapi.testclient import TestClient
 
 from jacob.config import Settings
+from jacob.firebase_auth import FirebaseVerifier
 from jacob.main import create_app
+from tests.fake_firebase import (
+    API_KEY,
+    AUTH,
+    EMAIL,
+    JWKS_URL,
+    KEY_ID,
+    LEDGER,
+    OTHER_EMAIL,
+    OTHER_LEDGER,
+    OTHER_UID,
+    PROJECT_ID,
+    PUBLIC_KEY,
+    TOKEN,
+    UID,
+    make_test_verifier,
+    mint_token,
+)
+
+__all__ = [
+    "API_KEY",
+    "AUTH",
+    "DECISIONS_URL",
+    "EMAIL",
+    "LEDGER",
+    "NEW",
+    "NEWEST",
+    "OLD",
+    "ORIGIN",
+    "OTHER_EMAIL",
+    "OTHER_LEDGER",
+    "OTHER_UID",
+    "PROJECT_ID",
+    "REPO",
+    "TOKEN",
+    "UID",
+    "body",
+    "entry",
+    "make_test_verifier",
+    "mapping",
+    "mint_token",
+    "raw_post",
+    "sync",
+]
 
 REPO = Path(__file__).resolve().parents[2]
-TOKEN = "a" * 64
-LEDGER = "personal"
 ORIGIN = "http://testserver"
-AUTH = {"Authorization": f"Bearer {TOKEN}", "X-Jacob-Ledger": LEDGER}
 DECISIONS_URL = "https://jev.test/api/v1/decisions"
 OLD = "2026-01-01T00:00:00.000Z"
 NEW = "2026-01-02T00:00:00.000Z"
@@ -27,11 +69,30 @@ def clean_environment(monkeypatch):
             monkeypatch.delenv(name)
 
 
+@pytest.fixture(autouse=True)
+def fake_firebase_jwks(monkeypatch):
+    """Serve the test RSA public key whenever a verifier targets JWKS_URL."""
+    real_fetch = FirebaseVerifier._fetch_keys
+
+    async def _fetch(self: FirebaseVerifier) -> None:
+        if self.jwks_url == JWKS_URL:
+            now = time.monotonic()
+            self._keys = {KEY_ID: PUBLIC_KEY}
+            self._last_fetch_at = now
+            self._expires_at = now + 3600.0
+            return
+        await real_fetch(self)
+
+    monkeypatch.setattr(FirebaseVerifier, "_fetch_keys", _fetch)
+
+
 @pytest.fixture
 def make_settings(tmp_path):
     def make(**overrides) -> Settings:
         values = {
-            "ledgers": {LEDGER: [TOKEN]},
+            "firebase_project_id": PROJECT_ID,
+            "firebase_api_key": API_KEY,
+            "firebase_jwks_url": JWKS_URL,
             "openrouter_api_key": "sk-test-secret",
             "decisions_url": DECISIONS_URL,
             "db_path": tmp_path / "data" / "jacob.db",
@@ -56,6 +117,8 @@ def settings(make_settings):
 @pytest.fixture
 def client(settings):
     with TestClient(create_app(settings), headers=AUTH) as client:
+        # Ensure the primary ledger DB exists for tests that inspect db_path directly.
+        assert client.post("/api/v1/session").status_code == 200
         yield client
 
 

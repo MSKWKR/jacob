@@ -129,7 +129,11 @@ describe('settings', () => {
     await saveSettings({ lastPaymentMethod: 'cod' })
     expect(await getSettings()).toEqual({
       token: '',
+      refreshToken: '',
+      tokenExpiresAt: 0,
       ledger: null,
+      email: null,
+      emailVerified: false,
       lastPaymentMethod: 'cod',
     })
     expect(await getCategories()).toContain('Food')

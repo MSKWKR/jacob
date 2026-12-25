@@ -1,8 +1,9 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useState } from 'react'
 import { useRegisterSW } from 'virtual:pwa-register/react'
+import { AuthScreen, VerifyEmailScreen } from './components/AuthScreen'
 import { EntriesView } from './components/EntriesView'
-import { DeviceForm, SettingsView, type Persistence } from './components/SettingsView'
+import { SettingsView, type Persistence } from './components/SettingsView'
 import { SummaryView } from './components/SummaryView'
 import { TabBar, type Tab } from './components/TabBar'
 import { useSyncStatus } from './components/useSyncStatus'
@@ -20,7 +21,8 @@ function shortStatus(state: SyncState): string {
   if (state.error === null) return ''
   return {
     not_configured: '',
-    unauthorized: t('Not synced: invalid device code', '尚未同步：裝置代碼無效'),
+    unauthorized: t('Not synced: sign in again', '尚未同步：請重新登入'),
+    unverified_email: t('Not synced: email not verified', '尚未同步：信箱尚未驗證'),
     wrong_ledger: t('Not synced: wrong ledger', '尚未同步：帳本不符'),
     forbidden_origin: t('Not synced: server refused', '尚未同步：伺服器拒絕連線'),
     unreachable: t('Not synced: server unreachable', '尚未同步：無法連上伺服器'),
@@ -39,7 +41,16 @@ export default function App() {
   const today = useToday()
   const backup = useLiveQuery(() => getBackupStatus(), [today])
   const settings = useLiveQuery(getSettings)
-  const paired = Boolean(settings?.ledger && settings.token)
+  const signedIn = Boolean(
+    settings?.ledger && settings.emailVerified && (settings.token || settings.refreshToken),
+  )
+  const pendingVerification = Boolean(
+    settings &&
+      !signedIn &&
+      settings.email &&
+      !settings.emailVerified &&
+      (settings.token || settings.refreshToken),
+  )
   const sync = useSyncStatus()
   const {
     needRefresh: [needRefresh],
@@ -47,15 +58,15 @@ export default function App() {
   } = useRegisterSW()
 
   useEffect(() => {
-    if (!paired) return
+    if (!signedIn) return
     void navigator.storage
       ?.persist?.()
       .then((granted) => setPersistence(granted ? 'granted' : 'denied'))
       .catch(() => setPersistence('unsupported'))
-  }, [paired])
+  }, [signedIn])
 
   useEffect(() => {
-    if (!paired) return
+    if (!signedIn) return
     const run = () => void syncNow()
     const visible = () => {
       if (document.visibilityState === 'visible') run()
@@ -71,7 +82,7 @@ export default function App() {
       window.removeEventListener('online', run)
       window.clearInterval(retry)
     }
-  }, [paired])
+  }, [signedIn])
 
   useEffect(() => subscribeSystemTheme(setTheme), [])
 
@@ -91,7 +102,7 @@ export default function App() {
     <>
       <header>
         <h1>{import.meta.env.MODE === 'demo' ? t('JACOB Demo', 'JACOB 測試版') : 'JACOB'}</h1>
-        <p role="status">{shortStatus(sync)}</p>
+        <p role="status">{signedIn ? shortStatus(sync) : ''}</p>
         <button
           type="button"
           className="icon-button"
@@ -115,34 +126,32 @@ export default function App() {
             )}
           </svg>
         </button>
-        <button type="button" onClick={changeLanguage}>{t('繁體中文', 'English')}</button>
+        <button type="button" onClick={changeLanguage}>
+          {t('繁體中文', 'English')}
+        </button>
         {needRefresh && (
           <button type="button" onClick={() => void updateServiceWorker(true)}>
             {t('Update ready', '更新已準備好')}
           </button>
         )}
       </header>
-      {settings && !paired && (
-        <main className="plate">
-          <section aria-labelledby="pair-heading">
-            <h2 id="pair-heading">{t('Set up this device', '設定這台裝置')}</h2>
-            {import.meta.env.MODE === 'demo' && <p>{t('Try the app with sample expenses.', '使用範例支出試用記帳功能。')}</p>}
-            <DeviceForm />
-          </section>
-        </main>
-      )}
-      {paired && backup?.stale && (
+      {settings && !signedIn && (pendingVerification ? <VerifyEmailScreen email={settings.email!} /> : <AuthScreen />)}
+      {signedIn && backup?.stale && (
         <p className="stale">
-          {t(`Not backed up for ${backup.days} days. Sync or export a copy in Settings.`,
-            `已 ${backup.days} 天未備份。請在「設定」同步或匯出備份。`)}
+          {t(
+            `Not backed up for ${backup.days} days. Sync or export a copy in Settings.`,
+            `已 ${backup.days} 天未備份。請在「設定」同步或匯出備份。`,
+          )}
         </p>
       )}
-      {paired && <main id="panel" role="tabpanel" aria-labelledby={`tab-${tab}`}>
-        {tab === 'entries' && <EntriesView today={today} autoFocus={opened} />}
-        {tab === 'summary' && <SummaryView today={today} />}
-        {tab === 'settings' && <SettingsView persistence={persistence} today={today} />}
-      </main>}
-      {paired && <TabBar tab={tab} onSelect={select} />}
+      {signedIn && (
+        <main id="panel" role="tabpanel" aria-labelledby={`tab-${tab}`}>
+          {tab === 'entries' && <EntriesView today={today} autoFocus={opened} />}
+          {tab === 'summary' && <SummaryView today={today} />}
+          {tab === 'settings' && <SettingsView persistence={persistence} today={today} />}
+        </main>
+      )}
+      {signedIn && <TabBar tab={tab} onSelect={select} />}
     </>
   )
 }

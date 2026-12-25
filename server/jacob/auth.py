@@ -1,21 +1,26 @@
-"""Pure ASGI guard: origin, token and body size are checked before the app sees anything."""
+"""Pure ASGI guard: origin, Firebase ID token, email verification and body size."""
 
-import hmac
 import logging
 import traceback
+from collections.abc import Awaitable, Callable
 
 from starlette.responses import JSONResponse
+
+from jacob.firebase_auth import EmailNotVerifiedError, InvalidTokenError, VerifiedUser
 
 log = logging.getLogger(__name__)
 
 MAX_BODY = 5 * 1024 * 1024
 _API = "/api/"
+_PUBLIC_API = {("GET", "/api/v1/auth-config")}
+
+TokenVerifier = Callable[[str], Awaitable[VerifiedUser]]
 
 
 class Guard:
-    def __init__(self, app, *, credentials: list[tuple[bytes, str]], max_body: int = MAX_BODY):
+    def __init__(self, app, *, verify_token: TokenVerifier, max_body: int = MAX_BODY):
         self.app = app
-        self.credentials = credentials
+        self.verify_token = verify_token
         self.max_body = max_body
 
     async def __call__(self, scope, receive, send):
@@ -31,9 +36,25 @@ class Guard:
             await _error(403, "Origin not allowed", scope, receive, send)
             return
         protected = not _public(scope)
+        no_store = protected or scope["path"].startswith(_API)
         if protected:
-            ledger = self._authenticate(headers)
-            if ledger is None:
+            token = _bearer(headers)
+            if token is None:
+                await _error(
+                    401,
+                    "Invalid or missing token",
+                    scope,
+                    receive,
+                    send,
+                    {"WWW-Authenticate": "Bearer"},
+                )
+                return
+            try:
+                user = await self.verify_token(token)
+            except EmailNotVerifiedError:
+                await _error(403, "Email not verified", scope, receive, send)
+                return
+            except InvalidTokenError:
                 await _error(
                     401,
                     "Invalid or missing token",
@@ -45,11 +66,14 @@ class Guard:
                 return
             if (
                 scope["path"] != "/api/v1/session"
-                and _header(headers, b"x-jacob-ledger") != ledger.encode()
+                and _header(headers, b"x-jacob-ledger") != user.ledger.encode()
             ):
                 await _error(403, "Ledger mismatch", scope, receive, send)
                 return
-            scope.setdefault("state", {})["ledger"] = ledger
+            state = scope.setdefault("state", {})
+            state["ledger"] = user.ledger
+            state["email"] = user.email
+            state["uid"] = user.uid
 
         body = await self._read_body(headers, receive)
         if body is None:
@@ -70,33 +94,26 @@ class Guard:
             nonlocal started
             if message["type"] == "http.response.start":
                 started = True
-                if protected:
-                    headers = [
+                if no_store:
+                    resp_headers = [
                         (key, value) for key, value in message["headers"] if key != b"cache-control"
                     ]
-                    message = {**message, "headers": [*headers, (b"cache-control", b"no-store")]}
+                    message = {
+                        **message,
+                        "headers": [*resp_headers, (b"cache-control", b"no-store")],
+                    }
             await send(message)
 
         try:
             await self.app(scope, replay, track)
         except Exception as exc:
-            # No message or traceback text: either could quote item text.
+            # No message or traceback text: either could quote item text or tokens.
             frame = traceback.extract_tb(exc.__traceback__)[-1]
             log.error(
                 "request failed: %s at %s:%s", type(exc).__name__, frame.filename, frame.lineno
             )
             if not started:
                 await _error(500, "Internal server error", scope, receive, send)
-
-    def _authenticate(self, headers) -> str | None:
-        scheme, _, token = _header(headers, b"authorization").partition(b" ")
-        if scheme.lower() != b"bearer" or len(token) != 64:
-            return None
-        ledger = None
-        for candidate, owner in self.credentials:
-            if hmac.compare_digest(token, candidate):
-                ledger = owner
-        return ledger
 
     async def _read_body(self, headers, receive) -> bytes | None:
         """Read the whole body, or return None as soon as it is known to exceed the limit."""
@@ -115,8 +132,24 @@ class Guard:
                 return bytes(body)
 
 
+def _bearer(headers) -> str | None:
+    raw = _header(headers, b"authorization")
+    scheme, _, token_bytes = raw.partition(b" ")
+    if scheme.lower() != b"bearer" or not token_bytes or len(token_bytes) > 8192:
+        return None
+    try:
+        token = token_bytes.decode("ascii")
+    except UnicodeDecodeError:
+        return None
+    if any(ord(ch) < 0x21 or ord(ch) > 0x7E for ch in token):
+        return None
+    return token
+
+
 def _public(scope) -> bool:
-    """The health check and the app's own files. They hold no data."""
+    """The health check, public auth config, and the app's own files."""
+    if (scope["method"], scope["path"]) in _PUBLIC_API:
+        return True
     return scope["method"] in ("GET", "HEAD") and not scope["path"].startswith(_API)
 
 

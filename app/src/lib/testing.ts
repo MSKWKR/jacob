@@ -10,6 +10,8 @@ export async function resetDb(): Promise<void> {
 
 export async function setTestDevice(token = 'test-token'): Promise<void> {
   await setMeta('ledger', 'personal')
+  await setMeta('email', 'alice@example.com')
+  await setMeta('email_verified', true)
   await setMeta('token', token)
 }
 

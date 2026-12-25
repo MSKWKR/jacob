@@ -1,5 +1,4 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import { randomBytes } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -8,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { expect } from '@playwright/test'
 import type { Entry, ItemMapping, Summary } from '../src/lib/types'
 import { APP_DIR, FAKE_JEV_PORT } from './env'
+import { FakeFirebase, ledgerIdForUid } from './firebase'
 
 const SERVER_DIR = fileURLToPath(new URL('../../server', import.meta.url))
 
@@ -19,21 +19,35 @@ async function freePort(): Promise<number> {
   return port
 }
 
-/** The real API server with its own database and port, so a test can stop, restart or wipe it. */
+/** The real API server with its own database, port, and local FakeFirebase. */
 export class ApiServer {
-  readonly token = randomBytes(32).toString('hex')
-  readonly otherToken = randomBytes(32).toString('hex')
+  readonly email = 'alice@example.com'
+  readonly password = 'password123'
+  readonly otherEmail = 'bob@example.com'
+  readonly otherPassword = 'password456'
+  readonly ledger: string
+  readonly otherLedger: string
+  private readonly primaryUser
   private child: ChildProcess | null = null
   private log = ''
 
   private constructor(
     private readonly dir: string,
     private readonly port: number,
-  ) {}
+    readonly firebase: FakeFirebase,
+  ) {
+    this.primaryUser = firebase.createUser(this.email, this.password, { emailVerified: true })
+    const otherUser = firebase.createUser(this.otherEmail, this.otherPassword, {
+      emailVerified: true,
+    })
+    this.ledger = ledgerIdForUid(this.primaryUser.uid)
+    this.otherLedger = ledgerIdForUid(otherUser.uid)
+  }
 
   static async create(): Promise<ApiServer> {
     const dir = await mkdtemp(join(tmpdir(), 'jacob-e2e-'))
-    return new ApiServer(dir, await freePort())
+    const firebase = await FakeFirebase.start()
+    return new ApiServer(dir, await freePort(), firebase)
   }
 
   get url(): string {
@@ -56,7 +70,9 @@ export class ApiServer {
         env: {
           ...Object.fromEntries(inherited),
           NO_PROXY: '127.0.0.1,localhost',
-          JACOB_LEDGERS: JSON.stringify({ personal: [this.token], other: [this.otherToken] }),
+          JACOB_FIREBASE_PROJECT_ID: this.firebase.projectId,
+          JACOB_FIREBASE_API_KEY: this.firebase.apiKey,
+          JACOB_FIREBASE_JWKS_URL: this.firebase.jwksUrl,
           JACOB_APP_DIR: APP_DIR,
           JACOB_LEDGER_DIR: join(this.dir, 'ledgers'),
           JACOB_OPENROUTER_API_KEY: 'fake-key',
@@ -98,20 +114,26 @@ export class ApiServer {
   async replaceDatabase(): Promise<void> {
     await this.stop()
     for (const suffix of ['', '-wal', '-shm']) {
-      await rm(join(this.dir, 'ledgers', `personal.db${suffix}`), { force: true })
+      await rm(join(this.dir, 'ledgers', `${this.ledger}.db${suffix}`), { force: true })
     }
     await this.start()
   }
 
   async destroy(): Promise<void> {
     await this.stop()
+    await this.firebase.stop()
     await rm(this.dir, { recursive: true, force: true })
   }
 
   private async request<T>(path: string, body?: unknown): Promise<T> {
+    const token = this.firebase.mintIdToken(this.primaryUser)
     const response = await fetch(`${this.url}${path}`, {
       method: body === undefined ? 'GET' : 'POST',
-      headers: { Authorization: `Bearer ${this.token}`, 'X-Jacob-Ledger': 'personal', 'Content-Type': 'application/json' },
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'X-Jacob-Ledger': this.ledger,
+        'Content-Type': 'application/json',
+      },
       body: body === undefined ? undefined : JSON.stringify(body),
     })
     if (!response.ok) throw new Error(`${path} answered ${response.status}`)
