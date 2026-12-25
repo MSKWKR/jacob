@@ -16,7 +16,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from jacob import db
-from jacob.config import StorageSettings
+from jacob.config import ConfigError, StorageSettings
 
 log = logging.getLogger(__name__)
 
@@ -163,7 +163,7 @@ def run_backup(settings: StorageSettings, now: datetime | None = None) -> Path:
             with closing(_open(temp, "ro")) as conn:
                 _verify(conn)
                 db.check_ledger(conn, settings.ledger)
-            temp.chmod(0o640)
+            temp.chmod(0o600)
             _fsync(temp)
             os.replace(temp, final)
         _fsync(directory)
@@ -189,9 +189,11 @@ def _save_current(current: Path, directory: Path) -> Path:
             shutil.copyfile(current, temp)
             wal = Path(f"{current}-wal")
             if wal.is_file():
-                shutil.copyfile(wal, f"{target}-wal")
-                _fsync(Path(f"{target}-wal"))
-        temp.chmod(0o640)
+                wal_target = Path(f"{target}-wal")
+                shutil.copyfile(wal, wal_target)
+                wal_target.chmod(0o600)
+                _fsync(wal_target)
+        temp.chmod(0o600)
         _fsync(temp)
         os.replace(temp, target)
     _fsync(directory)
@@ -208,7 +210,7 @@ def _keep_ownership(staged: Path, database: Path) -> None:
         raise BackupError(
             f"run restore as the user that owns the database (uid {reference.st_uid})"
         )
-    staged.chmod(stat.S_IMODE(reference.st_mode) if exists else 0o640)
+    staged.chmod(stat.S_IMODE(reference.st_mode) if exists else 0o600)
 
 
 def restore(settings: StorageSettings, source: Path) -> Path | None:
@@ -276,7 +278,17 @@ def _sleep_until(moment: float) -> None:
 
 
 def ledger_targets(settings: StorageSettings) -> list[StorageSettings]:
-    return [settings.for_ledger(file.stem) for file in sorted(settings.ledger_root.glob("*.db"))]
+    targets: list[StorageSettings] = []
+    if not settings.ledger_root.is_dir():
+        return targets
+    for file in sorted(settings.ledger_root.glob("*.db")):
+        if file.name.startswith("."):
+            continue
+        try:
+            targets.append(settings.for_ledger(file.stem))
+        except ConfigError:
+            log.warning("ignoring non-ledger database file: %s", file.name)
+    return targets
 
 
 def loop_ledgers(settings: StorageSettings) -> None:

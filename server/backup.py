@@ -2,6 +2,7 @@
 
 import argparse
 import logging
+import os
 import signal
 import sqlite3
 import sys
@@ -19,6 +20,7 @@ def _exit_on_signal(signum, frame) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    os.umask(0o077)
     parser = argparse.ArgumentParser(description="Back up and restore the JACOB database.")
     commands = parser.add_subparsers(dest="command", required=True)
     run = commands.add_parser("run", help="take one backup now")

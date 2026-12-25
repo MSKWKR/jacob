@@ -1,6 +1,7 @@
 import { ApiError, getJson, postJson } from './api'
 import { db, getMeta, setMeta } from './db'
 import { t } from './locale'
+import { bumpSessionEpoch, getSessionEpoch } from './sessionEpoch'
 import { isRecord } from './validate'
 
 const IDENTITY_BASE = 'https://identitytoolkit.googleapis.com/v1'
@@ -242,6 +243,7 @@ export async function signIn(email: string, password: string): Promise<{ emailVe
 
 export async function getValidIdToken(forceRefresh = false): Promise<string> {
   if (import.meta.env.MODE === 'demo') return 'demo'
+  const epoch = getSessionEpoch()
   const [token, refreshToken, tokenExpiresAt] = await db.transaction('r', db.meta, async () => [
     (await getMeta<string>('token')) ?? '',
     (await getMeta<string>('refresh_token')) ?? '',
@@ -266,6 +268,9 @@ export async function getValidIdToken(forceRefresh = false): Promise<string> {
     throw new ApiError('unauthorized', t('Session expired. Please sign in again.', '登入狀態已過期，請重新登入。'))
   }
   await db.transaction('rw', db.meta, async () => {
+    if (epoch !== getSessionEpoch() || (await getMeta<string>('refresh_token')) !== refreshToken) {
+      throw new ApiError('unauthorized', t('Session expired. Please sign in again.', '登入狀態已過期，請重新登入。'))
+    }
     await setMeta('token', nextIdToken)
     await setMeta('refresh_token', nextRefreshToken)
     await setMeta('token_expires_at', nextExpiresAt)
@@ -325,6 +330,7 @@ export async function openDemoSession(): Promise<void> {
 
 /** Signs out and wipes local ledger data so switching accounts never mixes ledgers. */
 export async function signOut(): Promise<void> {
+  bumpSessionEpoch()
   await db.transaction('rw', db.entries, db.item_mappings, db.meta, async () => {
     await db.entries.clear()
     await db.item_mappings.clear()
@@ -338,6 +344,8 @@ export async function signOut(): Promise<void> {
       'cursor',
       'server_id',
       'last_backup_at',
+      'last_payment_method',
+      'categories',
     ])
   })
 }

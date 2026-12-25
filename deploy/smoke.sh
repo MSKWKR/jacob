@@ -236,9 +236,9 @@ grep -q 'GET /health HTTP' <<<"$logs" || fail "no access log"
 say "backup run"
 output=$(compose exec -T backup python backup.py run --ledger "$personal_ledger")
 backup_file=$(sed -n 's/^Backup written: //p' <<<"$output")
-[[ $backup_file == "/backups/$personal_ledger/jacob-"*.db && -f "$tmp/backups/$personal_ledger/${backup_file##*/}" ]] ||
-  fail "no backup: $output"
-[[ $(stat -c %a "$tmp/backups/$personal_ledger/${backup_file##*/}") == 640 ]] || fail "backup mode is not 640"
+[[ $backup_file == "/backups/$personal_ledger/jacob-"*.db ]] || fail "no backup: $output"
+[[ $(compose exec -T backup stat -c %a "$backup_file") == 600 ]] || fail "backup mode is not 600"
+[[ $(compose exec -T backup stat -c %a "/backups/$personal_ledger") == 700 ]] || fail "backup dir mode is not 700"
 
 say "restore"
 sync "[$(entry 1 2026-01-31T09:00:00.000Z)]" >/dev/null

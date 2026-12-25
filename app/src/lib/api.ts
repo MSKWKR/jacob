@@ -58,6 +58,7 @@ export async function postJson(
   path: string,
   body: unknown,
   timeoutMs: number,
+  signal?: AbortSignal,
 ): Promise<unknown> {
   if (import.meta.env.MODE === 'demo') {
     const { demoResponse } = await import('./demo')
@@ -68,6 +69,9 @@ export async function postJson(
     throw new ApiError('unauthorized', t('Session expired. Please sign in again.', '登入狀態已過期，請重新登入。'))
   }
   const controller = new AbortController()
+  const onAbort = () => controller.abort()
+  if (signal?.aborted) controller.abort()
+  else signal?.addEventListener('abort', onAbort, { once: true })
   const timer = setTimeout(() => controller.abort(), timeoutMs)
   try {
     const headers = new Headers({
@@ -110,5 +114,6 @@ export async function postJson(
     throw new ApiError('unreachable', t('The server could not be reached.', '無法連上伺服器。'))
   } finally {
     clearTimeout(timer)
+    signal?.removeEventListener('abort', onAbort)
   }
 }

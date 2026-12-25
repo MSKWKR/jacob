@@ -71,4 +71,5 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --start-interval=2s -
     CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8787/health', timeout=4)"]
 # CMD rather than ENTRYPOINT, so `compose run` can start the scripts instead.
 CMD ["uvicorn", "--factory", "jacob.main:create_app", "--host", "0.0.0.0", "--port", "8787", \
-     "--workers", "1", "--no-server-header", "--log-config", "/app/logging.json"]
+     "--workers", "1", "--limit-concurrency", "64", "--no-server-header", \
+     "--log-config", "/app/logging.json"]

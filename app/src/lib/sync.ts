@@ -4,6 +4,7 @@ import { db, getMeta, setMeta } from './db'
 import { getValidIdToken } from './firebaseAuth'
 import { entryBeats, mappingBeats, pickEntry, pickMapping } from './merge'
 import { normalize } from './normalize'
+import { getSessionEpoch, onSessionReset } from './sessionEpoch'
 import { getSettings, type Settings } from './settings'
 import type { Entry, ItemMapping, Source, StoredEntry, StoredMapping } from './types'
 import { isMapping, isRecord, isTimestamp, isValidCategory, SOURCES } from './validate'
@@ -91,8 +92,17 @@ async function dirtyRows(): Promise<Rows> {
  * so a crash cannot lose it). If it is refused, the old cursor and server id are kept, so that a
  * different server asks again.
  */
-async function apply(response: SyncResponse, sent: Rows, refused: boolean): Promise<void> {
-  await db.transaction('rw', db.entries, db.item_mappings, db.meta, async () => {
+async function apply(
+  response: SyncResponse,
+  sent: Rows,
+  refused: boolean,
+  epoch: number,
+  expectedLedger: string,
+): Promise<boolean> {
+  return db.transaction('rw', db.entries, db.item_mappings, db.meta, async () => {
+    if (epoch !== getSessionEpoch() || (await getMeta<string>('ledger')) !== expectedLedger) {
+      return false
+    }
     // A row edited while the request was in flight has a newer updated_at and stays dirty.
     for (const row of sent.entries) {
       const local = await db.entries.get(row.id)
@@ -130,6 +140,7 @@ async function apply(response: SyncResponse, sent: Rows, refused: boolean): Prom
       await db.entries.toCollection().modify({ dirty: 1 })
       await db.item_mappings.toCollection().modify({ dirty: 1 })
     }
+    return true
   })
 }
 
@@ -138,24 +149,31 @@ async function postAuthenticated(
   path: string,
   body: unknown,
   timeoutMs: number,
+  signal: AbortSignal,
 ): Promise<unknown> {
   const token = settings.refreshToken ? await getValidIdToken() : settings.token
   try {
-    return await postJson({ token, ledger: settings.ledger }, path, body, timeoutMs)
+    return await postJson({ token, ledger: settings.ledger }, path, body, timeoutMs, signal)
   } catch (error) {
     if (error instanceof ApiError && error.kind === 'unauthorized' && settings.refreshToken) {
       const refreshed = await getValidIdToken(true)
-      return await postJson({ token: refreshed, ledger: settings.ledger }, path, body, timeoutMs)
+      return await postJson({ token: refreshed, ledger: settings.ledger }, path, body, timeoutMs, signal)
     }
     throw error
   }
 }
 
 /** Pushes all dirty rows and pulls server changes. Always makes at least one request. */
-async function exchange(settings: Settings): Promise<void> {
+async function exchange(
+  settings: Settings,
+  epoch: number,
+  signal: AbortSignal,
+): Promise<boolean> {
+  const ledger = settings.ledger!
   let queue = await dirtyRows()
   let resynced = false
   do {
+    if (epoch !== getSessionEpoch()) return false
     const sent = {
       entries: queue.entries.splice(0, BATCH),
       mappings: queue.mappings.splice(0, BATCH),
@@ -169,25 +187,42 @@ async function exchange(settings: Settings): Promise<void> {
       },
     }
     const response = parseResponse(
-      await postAuthenticated(settings, '/api/v1/sync', body, SYNC_TIMEOUT),
+      await postAuthenticated(settings, '/api/v1/sync', body, SYNC_TIMEOUT, signal),
     )
-    await apply(response, sent, resynced && response.full_resync)
+    if (!(await apply(response, sent, resynced && response.full_resync, epoch, ledger))) {
+      return false
+    }
     if (response.full_resync) {
       // One resync per run. A second one waits for a later, debounced run: not backed up yet.
-      if (resynced) return requestSync()
+      if (resynced) {
+        if (epoch === getSessionEpoch()) requestSync()
+        return true
+      }
       resynced = true
       queue = await dirtyRows()
     }
   } while (queue.entries.length > 0 || queue.mappings.length > 0)
-  await setMeta('last_backup_at', nowIso())
+  await db.transaction('rw', db.meta, async () => {
+    if (epoch !== getSessionEpoch() || (await getMeta<string>('ledger')) !== ledger) return
+    await setMeta('last_backup_at', nowIso())
+  })
+  return epoch === getSessionEpoch()
 }
 
 /** Applies one classify answer to entries that are still pending with that item. */
-async function applyClassification(key: string, result: unknown): Promise<boolean> {
+async function applyClassification(
+  key: string,
+  result: unknown,
+  epoch: number,
+  expectedLedger: string,
+): Promise<boolean> {
   if (!isRecord(result)) return false
   const { category, status, confidence, source, mapping } = result
   if ((status !== 'ok' && status !== 'needs_review') || !isValidCategory(category)) return false
-  return db.transaction('rw', db.entries, db.item_mappings, async () => {
+  return db.transaction('rw', db.entries, db.item_mappings, db.meta, async () => {
+    if (epoch !== getSessionEpoch() || (await getMeta<string>('ledger')) !== expectedLedger) {
+      return false
+    }
     if (isMapping(mapping)) {
       const incoming = pickMapping(mapping)
       const local = await db.item_mappings.get(incoming.item)
@@ -225,7 +260,12 @@ function shuffle<T>(list: T[]): T[] {
  * One call per distinct pending item, in random order so that items which always fail cannot starve
  * the rest. Stops early for a requested sync, whose run pushes first and then continues here.
  */
-async function classifyPending(settings: Settings): Promise<void> {
+async function classifyPending(
+  settings: Settings,
+  epoch: number,
+  signal: AbortSignal,
+): Promise<void> {
+  const ledger = settings.ledger!
   const pending = await db.entries
     .where('status')
     .equals('pending')
@@ -242,30 +282,39 @@ async function classifyPending(settings: Settings): Promise<void> {
   let failure: unknown
   let failed = 0 // consecutive
   for (const [key, { item, amount }] of shuffle([...items]).slice(0, CLASSIFY_LIMIT)) {
-    if (again || failed >= MAX_FAILURES) break
+    if (again || failed >= MAX_FAILURES || epoch !== getSessionEpoch()) break
     try {
       const result = await postAuthenticated(
         settings,
         '/api/v1/classify',
         { item, amount },
         CLASSIFY_TIMEOUT,
+        signal,
       )
+      if (epoch !== getSessionEpoch()) return
       failed = isRecord(result) && result.status !== 'pending' ? 0 : failed + 1
-      if (await applyClassification(key, result)) changed = true
+      if (await applyClassification(key, result, epoch, ledger)) changed = true
     } catch (error) {
+      if (epoch !== getSessionEpoch()) return
       failure ??= error
       failed++
       // A server error may concern this item only; anything else will fail for all of them.
       if (!(error instanceof ApiError && error.kind === 'server')) break
     }
   }
-  if (changed) await exchange(settings)
-  if (failure) throw failure
+  if (changed && epoch === getSessionEpoch()) await exchange(settings, epoch, signal)
+  if (failure && epoch === getSessionEpoch()) throw failure
 }
 
+let activeController: AbortController | null = null
+
 async function runOnce(): Promise<void> {
+  const epoch = getSessionEpoch()
+  const controller = new AbortController()
+  activeController = controller
   try {
     const settings = await getSettings()
+    if (epoch !== getSessionEpoch()) return
     if (!settings.ledger || !settings.emailVerified || (!settings.token && !settings.refreshToken)) {
       setState({
         status: 'error',
@@ -275,15 +324,19 @@ async function runOnce(): Promise<void> {
       return
     }
     setState({ status: 'syncing', error: null, message: null })
-    await exchange(settings)
-    await classifyPending(settings)
+    if (!(await exchange(settings, epoch, controller.signal))) return
+    await classifyPending(settings, epoch, controller.signal)
+    if (epoch !== getSessionEpoch()) return
     setState({ status: 'ok', error: null, message: null })
   } catch (error) {
+    if (epoch !== getSessionEpoch()) return
     setState(
       error instanceof ApiError
         ? { status: 'error', error: error.kind, message: error.message }
         : { status: 'error', error: 'server', message: 'Sync failed.' },
     )
+  } finally {
+    if (activeController === controller) activeController = null
   }
 }
 
@@ -320,3 +373,12 @@ export function requestSync(): void {
   clearTimeout(timer)
   timer = setTimeout(() => void syncNow(), DEBOUNCE)
 }
+
+onSessionReset(() => {
+  clearTimeout(timer)
+  timer = undefined
+  again = false
+  activeController?.abort()
+  activeController = null
+  setState({ status: 'idle', error: null, message: null })
+})

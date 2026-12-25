@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from jacob import classify
 from jacob.config import Settings
 from jacob.firebase_auth import FirebaseVerifier
 from jacob.main import create_app
@@ -64,6 +65,7 @@ NEWEST = "2026-01-03T00:00:00.000Z"
 
 @pytest.fixture(autouse=True)
 def clean_environment(monkeypatch):
+    classify.reset_global_budget()
     for name in list(os.environ):
         if name.upper().startswith("JACOB_"):
             monkeypatch.delenv(name)

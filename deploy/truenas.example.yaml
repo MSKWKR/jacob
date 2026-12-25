@@ -1,35 +1,24 @@
 # Install via YAML in TrueNAS Apps. App name: jacob.
-# Save a private copy as truenas.yaml before filling it in. Never commit that copy.
+# Save a private copy as truenas.yaml (chmod 600 truenas.yaml) before filling it in. Never commit that copy.
+# After Tailscale enrolls on first start (TS_AUTH_ONCE), you can clear TS_AUTHKEY from the deployed YAML.
 # In the TrueNAS shell, run once:
 #   sudo mkdir -p /mnt/Family/apps/jacob/db /mnt/Family/apps/jacob/backups
 #   sudo chown 10001:10001 /mnt/Family/apps/jacob/db /mnt/Family/apps/jacob/backups
 #   sudo chmod 700 /mnt/Family/apps/jacob/db /mnt/Family/apps/jacob/backups
 # In Firebase Console: enable Authentication -> Sign-in method -> Email/Password.
 
-x-app: &app
-  image: mskwkr/jacob:latest
-  restart: unless-stopped
-  user: "10001:10001"
-  read_only: true
-  tmpfs: [/tmp]
-  cap_drop: [ALL]
-  security_opt: ["no-new-privileges:true"]
-  mem_limit: 256m
-  cpus: 1.0
-  pids_limit: 100
-  logging:
-    driver: json-file
-    options: { max-size: 10m, max-file: "3" }
-
-x-data: &data
-  type: bind
-  source: /mnt/Family/apps/jacob/db
-  target: /data
-  bind: { create_host_path: false }
-
 services:
   jacob:
-    <<: *app
+    image: mskwkr/jacob:latest
+    pull_policy: always
+    restart: unless-stopped
+    user: "10001:10001"
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    pids_limit: 100
     environment:
       TZ: Asia/Taipei
       # From Firebase Console -> Project settings -> Your apps (Web app).
@@ -41,18 +30,33 @@ services:
       JACOB_OPENROUTER_API_KEY: ""
       JACOB_CLASSIFY_DAILY_LIMIT: "50"
     volumes:
-      - *data
+      - type: bind
+        source: /mnt/Family/apps/jacob/db
+        target: /data
+        bind: { create_host_path: false }
 
   backup:
-    <<: *app
+    image: mskwkr/jacob:latest
+    pull_policy: always
     command: ["python", "backup.py", "loop"]
+    restart: unless-stopped
+    user: "10001:10001"
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    pids_limit: 100
     network_mode: none
     healthcheck: { disable: true }
     environment:
       TZ: Asia/Taipei
       JACOB_BACKUP_HOUR: "3"
     volumes:
-      - *data
+      - type: bind
+        source: /mnt/Family/apps/jacob/db
+        target: /data
+        bind: { create_host_path: false }
       - type: bind
         source: /mnt/Family/apps/jacob/backups
         target: /backups

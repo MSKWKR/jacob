@@ -19,7 +19,7 @@ Production is a TrueNAS custom app. It serves the app and its API together over 
    ```
 
 2. Enable MagicDNS and HTTPS certificates in Tailscale. Create an enrollment key for the JACOB node.
-3. Save a private copy of [the YAML template](../deploy/truenas.example.yaml) as `truenas.yaml` and fill in `JACOB_FIREBASE_PROJECT_ID`, `JACOB_FIREBASE_API_KEY`, and `TS_AUTHKEY`.
+3. Save a private copy of [the YAML template](../deploy/truenas.example.yaml) as `truenas.yaml`, restrict permissions (`chmod 600 truenas.yaml`), and fill in `JACOB_FIREBASE_PROJECT_ID`, `JACOB_FIREBASE_API_KEY`, and `TS_AUTHKEY`. After Tailscale enrolls on first start (`TS_AUTH_ONCE: "true"`), you can remove `TS_AUTHKEY` from the deployed YAML.
 4. Optional. Leave `JACOB_OPENROUTER_API_KEY` empty to classify manually. If you enable Jev, tell each user that the server sends unmatched item text and amounts to OpenRouter. Set a credit limit on its key. JACOB also limits calls per ledger per day.
 5. In Apps, install via YAML, name the app `jacob`, and paste the filled-in YAML. Check that the app and its Tailscale service become healthy. Open the JACOB node's HTTPS address with Tailscale on.
 6. Share the **jacob** machine with each family member using their own Tailscale account, as with SHOKU.
