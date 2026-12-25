@@ -69,6 +69,8 @@ class Settings(StorageSettings):
     firebase_api_key: str
     firebase_auth_domain: str = ""
     firebase_jwks_url: str = _DEFAULT_FIREBASE_JWKS_URL
+    # Optional comma-separated email allowlist; empty allows any verified email on the tailnet.
+    allowed_emails: str = ""
     # Directory of the built app; without it the server answers the API only.
     app_dir: Path | None = None
     openrouter_api_key: SecretStr = SecretStr("")
@@ -77,11 +79,18 @@ class Settings(StorageSettings):
     confidence_threshold: float = Field(0.8, ge=0, le=1)
     classify_timeout_seconds: float = Field(10, gt=0, le=120)
     classify_daily_limit: int = Field(50, ge=0, le=1000)
+    classify_global_daily_limit: int = Field(200, ge=0, le=10000)
     categories_file: Path = _DEFAULT_CATEGORIES
 
     @property
     def effective_firebase_auth_domain(self) -> str:
         return self.firebase_auth_domain or f"{self.firebase_project_id}.firebaseapp.com"
+
+    @property
+    def allowed_email_set(self) -> frozenset[str]:
+        return frozenset(
+            item.strip().lower() for item in self.allowed_emails.split(",") if item.strip()
+        )
 
     @field_validator("firebase_project_id")
     @classmethod

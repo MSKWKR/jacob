@@ -1,5 +1,7 @@
 """Classification order: stored mapping, then Jev, then the confidence threshold."""
 
+import asyncio
+import threading
 from contextlib import closing
 from datetime import UTC, datetime
 
@@ -11,6 +13,32 @@ from jacob.config import Category, Settings
 from jacob.models import ClassifyRequest, ClassifyResponse, ItemMapping
 from jacob.normalize import normalize
 
+_MAX_CONCURRENT_CLASSIFY = 5
+_global_lock = threading.Lock()
+_global_day = ""
+_global_used = 0
+
+
+def reset_global_budget() -> None:
+    """Test helper: clears the process-wide daily classification counter."""
+    global _global_day, _global_used
+    with _global_lock:
+        _global_day = ""
+        _global_used = 0
+
+
+def _reserve_global_classification(limit: int) -> bool:
+    global _global_day, _global_used
+    day = datetime.now(UTC).date().isoformat()
+    with _global_lock:
+        if _global_day != day:
+            _global_day = day
+            _global_used = 0
+        if _global_used >= limit:
+            return False
+        _global_used += 1
+        return True
+
 
 async def classify(
     request: ClassifyRequest,
@@ -18,6 +46,7 @@ async def classify(
     client: httpx.AsyncClient,
     settings: Settings,
     categories: list[Category],
+    semaphore: asyncio.Semaphore | None = None,
 ) -> ClassifyResponse:
     item = normalize(request.item)
     names = {category.name for category in categories}
@@ -25,15 +54,23 @@ async def classify(
     hit = await run_in_threadpool(_lookup, settings, item, names)
     if hit is not None:
         return hit
-    if not settings.openrouter_api_key.get_secret_value() or not await run_in_threadpool(
-        _reserve_classification, settings
+    if (
+        not settings.openrouter_api_key.get_secret_value()
+        or not _reserve_global_classification(settings.classify_global_daily_limit)
+        or not await run_in_threadpool(_reserve_classification, settings)
     ):
         return ClassifyResponse(status="pending")
 
     # No connection or transaction is held across this network call.
-    result = await jev.classify(
-        item, request.amount, client=client, settings=settings, categories=categories
-    )
+    if semaphore is not None:
+        async with semaphore:
+            result = await jev.classify(
+                item, request.amount, client=client, settings=settings, categories=categories
+            )
+    else:
+        result = await jev.classify(
+            item, request.amount, client=client, settings=settings, categories=categories
+        )
     if result is None:
         return ClassifyResponse(status="pending")
     category, confidence = result

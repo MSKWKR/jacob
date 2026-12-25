@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import os
 import sqlite3
@@ -57,6 +58,7 @@ def _prepare_database(settings: Settings) -> None:
 def create_app(
     settings: Settings | None = None, *, verify_token: TokenVerifier | None = None
 ) -> FastAPI:
+    os.umask(0o077)
     settings = settings or load_settings()
     categories = load_categories(settings.categories_file)
     names = [category.name for category in categories]
@@ -96,6 +98,7 @@ def create_app(
     async def lifespan(app: FastAPI):
         async with httpx.AsyncClient() as client:
             app.state.http = client
+            app.state.classify_semaphore = asyncio.Semaphore(classify._MAX_CONCURRENT_CLASSIFY)
             if verify_token is None:
                 verifier_holder["default"] = FirebaseVerifier(
                     settings.firebase_project_id,
@@ -105,7 +108,11 @@ def create_app(
             yield
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
-    app.add_middleware(Guard, verify_token=_verify)
+    app.add_middleware(
+        Guard,
+        verify_token=_verify,
+        allowed_emails=settings.allowed_email_set,
+    )
 
     @app.exception_handler(RequestValidationError)
     async def invalid(request: Request, exc: RequestValidationError):
@@ -128,15 +135,20 @@ def create_app(
         if not root.is_dir() or not os.access(root, os.W_OK):
             log.error("health check failed: ledger directory unavailable")
             return JSONResponse({"status": "error"}, 503)
-        try:
-            # mode=rw so that a missing database is reported instead of silently created
-            for ledger in list(active_ledgers.values()):
-                uri = f"file:{quote(str(ledger.db_path.resolve()))}?mode=rw"
-                with closing(sqlite3.connect(uri, uri=True, timeout=5.0)) as conn:
-                    db.check_ledger(conn, ledger.ledger)
-        except sqlite3.Error as exc:
-            log.error("health check failed: %s", type(exc).__name__)
+        ledgers_snapshot = list(active_ledgers.values())
+        if any(not ledger.db_path.is_file() for ledger in ledgers_snapshot):
+            log.error("health check failed: active ledger database missing")
             return JSONResponse({"status": "error"}, 503)
+        # Probe at most one active database to verify SQLite health in O(1) time.
+        if ledgers_snapshot:
+            sample = ledgers_snapshot[0]
+            try:
+                uri = f"file:{quote(str(sample.db_path.resolve()))}?mode=rw"
+                with closing(sqlite3.connect(uri, uri=True, timeout=5.0)) as conn:
+                    db.check_ledger(conn, sample.ledger)
+            except sqlite3.Error as exc:
+                log.error("health check failed: %s", type(exc).__name__)
+                return JSONResponse({"status": "error"}, 503)
         return {"status": "ok"}
 
     @app.get("/api/v1/auth-config")
@@ -166,6 +178,7 @@ def create_app(
             client=request.app.state.http,
             settings=_ledger(request.state.ledger),
             categories=categories,
+            semaphore=getattr(request.app.state, "classify_semaphore", None),
         )
 
     @app.get("/api/v1/summary")

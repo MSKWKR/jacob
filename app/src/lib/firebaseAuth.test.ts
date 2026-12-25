@@ -10,6 +10,7 @@ import {
   signUp,
 } from './firebaseAuth'
 import { getSettings } from './settings'
+import { syncNow } from './sync'
 import { resetDb } from './testing'
 
 beforeEach(async () => {
@@ -133,5 +134,86 @@ describe('firebaseAuth', () => {
     expect(after.ledger).toBeNull()
     expect(after.email).toBeNull()
     expect(after.emailVerified).toBe(false)
+  })
+
+  it('prevents an in-flight sync from re-persisting rows after signOut', async () => {
+    let releaseSync!: () => void
+    const syncReached = new Promise<void>((resolve) => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (input: string | URL | Request) => {
+          const url = String(input)
+          if (url.includes('/api/v1/auth-config')) {
+            return Response.json({
+              apiKey: 'test-key',
+              authDomain: 'test.firebaseapp.com',
+              projectId: 'test',
+            })
+          }
+          if (url.includes('accounts:signInWithPassword')) {
+            return Response.json({
+              idToken: 'id-user-a',
+              refreshToken: 'ref-user-a',
+              expiresIn: '3600',
+              email: 'alice@example.com',
+            })
+          }
+          if (url.includes('accounts:lookup')) {
+            return Response.json({ users: [{ email: 'alice@example.com', emailVerified: true }] })
+          }
+          if (url.includes('/api/v1/session')) {
+            return Response.json({
+              ledger: 'u-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+              email: 'alice@example.com',
+            })
+          }
+          if (url.includes('/api/v1/sync')) {
+            resolve()
+            await new Promise<void>((done) => {
+              releaseSync = done
+            })
+            return Response.json({
+              cursor: 5,
+              server_id: 'server-user-a',
+              full_resync: false,
+              changes: {
+                entries: [
+                  {
+                    id: '00000000-0000-4000-8000-000000000009',
+                    item: 'alice secret',
+                    amount: 100,
+                    category: 'Food',
+                    confidence: null,
+                    status: 'ok',
+                    source: 'user',
+                    payment_method: 'cash',
+                    occurred_on: '2026-03-01',
+                    created_at: '2026-03-01T00:00:00.000Z',
+                    updated_at: '2026-03-01T00:00:00.000Z',
+                    deleted: 0,
+                    dedupe_key: null,
+                  },
+                ],
+                item_mappings: [],
+              },
+              categories: ['Food'],
+            })
+          }
+          throw new Error(`Unexpected fetch: ${url}`)
+        }),
+      )
+    })
+
+    await signIn('alice@example.com', 'password123')
+    const inflight = syncNow()
+    await syncReached
+    await signOut()
+    releaseSync()
+    await inflight
+
+    expect(await db.entries.count()).toBe(0)
+    expect(await db.meta.get('server_id')).toBeUndefined()
+    expect(await db.meta.get('cursor')).toBeUndefined()
+    expect((await getSettings()).ledger).toBeNull()
   })
 })

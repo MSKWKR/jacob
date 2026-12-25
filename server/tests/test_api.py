@@ -52,12 +52,31 @@ def test_rejection_happens_before_the_body_is_read(client):
 
 
 def test_only_the_same_origin_may_call(client):
-    for origin in ("https://evil.example", "null", "", ORIGIN + "/", ORIGIN + ".evil.example"):
+    for origin in (
+        "https://evil.example",
+        "null",
+        "",
+        ORIGIN + "/",
+        ORIGIN + ".evil.example",
+        "ftp://testserver",
+    ):
         response = client.post("/api/v1/sync", json=body(), headers={"Origin": origin})
         assert response.status_code == 403, origin
+        assert response.headers["x-content-type-options"] == "nosniff"
+        assert response.headers["x-frame-options"] == "DENY"
+        assert response.headers["referrer-policy"] == "no-referrer"
     response = client.post("/api/v1/sync", json=body(), headers={"Origin": ORIGIN})
     assert response.status_code == 200
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.headers["x-frame-options"] == "DENY"
+    assert response.headers["referrer-policy"] == "no-referrer"
     assert not [name for name in response.headers if name.startswith("access-control-")]
+
+
+def test_get_with_body_is_rejected(client):
+    del client.headers["Authorization"]
+    response = client.request("GET", "/health", content=b"x")
+    assert response.status_code == 413
 
 
 def test_a_preflight_from_another_site_is_refused(client):

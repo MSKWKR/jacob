@@ -1,5 +1,6 @@
 """Verify Firebase Authentication ID tokens via Google's public JWKS endpoint."""
 
+import asyncio
 import hashlib
 import logging
 import re
@@ -61,12 +62,14 @@ class FirebaseVerifier:
         self.issuer = f"https://securetoken.google.com/{project_id}"
         self.jwks_url = jwks_url
         self._client = http_client
+        self._lock = asyncio.Lock()
         self._keys: dict[str, object] = {}
         self._expires_at = 0.0
         self._last_fetch_at = 0.0
 
     async def _fetch_keys(self) -> None:
         now = time.monotonic()
+        self._last_fetch_at = now
         try:
             if self._client is not None:
                 response = await self._client.get(self.jwks_url, timeout=10.0)
@@ -112,12 +115,18 @@ class FirebaseVerifier:
 
     async def _get_key(self, kid: str) -> object:
         now = time.monotonic()
-        if not self._keys or now >= self._expires_at:
-            await self._fetch_keys()
-        key = self._keys.get(kid)
-        if key is None and now - self._last_fetch_at >= _REFRESH_COOLDOWN_SECONDS:
-            await self._fetch_keys()
+        key = self._keys.get(kid) if now < self._expires_at else None
+        if key is not None:
+            return key
+        async with self._lock:
+            now = time.monotonic()
+            if not self._keys or now >= self._expires_at:
+                if not self._keys or now - self._last_fetch_at >= _REFRESH_COOLDOWN_SECONDS:
+                    await self._fetch_keys()
             key = self._keys.get(kid)
+            if key is None and now - self._last_fetch_at >= _REFRESH_COOLDOWN_SECONDS:
+                await self._fetch_keys()
+                key = self._keys.get(kid)
         if key is None:
             raise InvalidTokenError("Unknown signing key")
         return key

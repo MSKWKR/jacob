@@ -14,6 +14,8 @@ export async function exportJson(): Promise<File> {
   return new File([text], `jacob-${localToday()}.json`, { type: 'application/json' })
 }
 
+const MAX_JSON_BYTES = 20 * 1024 * 1024
+
 const CSV_COLUMNS = [
   'occurred_on',
   'item',
@@ -28,8 +30,8 @@ const CSV_COLUMNS = [
 function csvCell(value: string | number | null): string {
   if (value === null) return ''
   let text = String(value)
-  // Spreadsheets run text starting with these as a formula.
-  if (typeof value === 'string' && /^[=+\-@\t\r]/.test(text)) text = `'${text}`
+  // Spreadsheets run text starting with these as a formula, even after leading spaces.
+  if (typeof value === 'string' && /^\s*[=+\-@\t\r]/.test(text)) text = `'${text}`
   return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text
 }
 
@@ -97,6 +99,9 @@ function parseExport(text: string): { entries: Entry[]; item_mappings: ItemMappi
  * invalid. Returns how many rows were accepted; they are marked dirty for the next sync.
  */
 export async function importJson(file: Blob): Promise<{ entries: number; mappings: number }> {
+  if (file.size > MAX_JSON_BYTES) {
+    throw new Error('This JSON file is too large (over 20 MB).')
+  }
   const data = parseExport(await file.text())
   return db.transaction('rw', db.entries, db.item_mappings, async () => {
     let entries = 0

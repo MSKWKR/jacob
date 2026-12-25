@@ -1,5 +1,6 @@
-"""Pure ASGI guard: origin, Firebase ID token, email verification and body size."""
+"""Pure ASGI guard: origin, Firebase ID token, email verification, headers and body size."""
 
+import asyncio
 import logging
 import traceback
 from collections.abc import Awaitable, Callable
@@ -11,16 +12,31 @@ from jacob.firebase_auth import EmailNotVerifiedError, InvalidTokenError, Verifi
 log = logging.getLogger(__name__)
 
 MAX_BODY = 5 * 1024 * 1024
+BODY_TIMEOUT_SECONDS = 15.0
 _API = "/api/"
 _PUBLIC_API = {("GET", "/api/v1/auth-config")}
+_BODYLESS_METHODS = {"GET", "HEAD", "OPTIONS"}
+_SECURITY_HEADERS = (
+    (b"x-content-type-options", b"nosniff"),
+    (b"x-frame-options", b"DENY"),
+    (b"referrer-policy", b"no-referrer"),
+)
 
 TokenVerifier = Callable[[str], Awaitable[VerifiedUser]]
 
 
 class Guard:
-    def __init__(self, app, *, verify_token: TokenVerifier, max_body: int = MAX_BODY):
+    def __init__(
+        self,
+        app,
+        *,
+        verify_token: TokenVerifier,
+        allowed_emails: frozenset[str] = frozenset(),
+        max_body: int = MAX_BODY,
+    ):
         self.app = app
         self.verify_token = verify_token
+        self.allowed_emails = allowed_emails
         self.max_body = max_body
 
     async def __call__(self, scope, receive, send):
@@ -64,6 +80,9 @@ class Guard:
                     {"WWW-Authenticate": "Bearer"},
                 )
                 return
+            if self.allowed_emails and user.email.lower() not in self.allowed_emails:
+                await _error(403, "Account not allowed", scope, receive, send)
+                return
             if (
                 scope["path"] != "/api/v1/session"
                 and _header(headers, b"x-jacob-ledger") != user.ledger.encode()
@@ -75,37 +94,58 @@ class Guard:
             state["email"] = user.email
             state["uid"] = user.uid
 
-        body = await self._read_body(headers, receive)
-        if body is None:
-            await _error(413, "Request body too large", scope, receive, send)
-            return
+        method = scope["method"]
+        if method in _BODYLESS_METHODS:
+            content_length = _header(headers, b"content-length")
+            if content_length.isdigit() and int(content_length) > 0:
+                await _error(413, "Request body not allowed", scope, receive, send)
+                return
+            next_receive = receive
+        else:
+            try:
+                body = await asyncio.wait_for(
+                    self._read_body(headers, receive), timeout=BODY_TIMEOUT_SECONDS
+                )
+            except TimeoutError:
+                await _error(408, "Request timeout", scope, receive, send)
+                return
+            if body is None:
+                await _error(413, "Request body too large", scope, receive, send)
+                return
+            replayed = False
 
-        replayed = False
+            async def replay():
+                nonlocal replayed
+                if replayed:
+                    return await receive()
+                replayed = True
+                return {"type": "http.request", "body": body, "more_body": False}
+
+            next_receive = replay
+
         started = False
-
-        async def replay():
-            nonlocal replayed
-            if replayed:
-                return await receive()
-            replayed = True
-            return {"type": "http.request", "body": body, "more_body": False}
 
         async def track(message):
             nonlocal started
             if message["type"] == "http.response.start":
                 started = True
+                resp_headers = list(message["headers"])
+                present = {key.lower() for key, _ in resp_headers}
+                for key, value in _SECURITY_HEADERS:
+                    if key not in present:
+                        resp_headers.append((key, value))
                 if no_store:
                     resp_headers = [
-                        (key, value) for key, value in message["headers"] if key != b"cache-control"
+                        (key, value)
+                        for key, value in resp_headers
+                        if key.lower() != b"cache-control"
                     ]
-                    message = {
-                        **message,
-                        "headers": [*resp_headers, (b"cache-control", b"no-store")],
-                    }
+                    resp_headers.append((b"cache-control", b"no-store"))
+                message = {**message, "headers": resp_headers}
             await send(message)
 
         try:
-            await self.app(scope, replay, track)
+            await self.app(scope, next_receive, track)
         except Exception as exc:
             # No message or traceback text: either could quote item text or tokens.
             frame = traceback.extract_tb(exc.__traceback__)[-1]
@@ -160,10 +200,23 @@ def _header(headers, key: bytes) -> bytes:
 def _same_origin(headers) -> bool:
     """Only the app served from this address may call; other sites and "null" may not."""
     host = next((value for name, value in headers if name == b"host"), b"")
-    return all(
-        value.partition(b"://")[2] == host and host for name, value in headers if name == b"origin"
-    )
+    if not host:
+        return not any(name == b"origin" for name, _ in headers)
+    for name, value in headers:
+        if name != b"origin":
+            continue
+        scheme, sep, authority = value.partition(b"://")
+        if not sep or scheme not in (b"http", b"https") or authority != host:
+            return False
+    return True
 
 
 async def _error(status, detail, scope, receive, send, headers=None):
-    await JSONResponse({"detail": detail}, status, headers)(scope, receive, send)
+    merged = {
+        "X-Content-Type-Options": "nosniff",
+        "X-Frame-Options": "DENY",
+        "Referrer-Policy": "no-referrer",
+        "Cache-Control": "no-store",
+        **(headers or {}),
+    }
+    await JSONResponse({"detail": detail}, status, merged)(scope, receive, send)
