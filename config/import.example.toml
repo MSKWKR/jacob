@@ -30,6 +30,7 @@ type = ""
 [category_map]
 # "餐飲" = "Food"
 # "交通" = "Transportation"
+# "電腦" = "Electronics"
 
 # Old payment or account name = "cash", "card" or "cod".
 [payment_map]
