@@ -49,8 +49,10 @@ Do this before anything on the phone. In this order:
    git push -u origin main
    ```
 
-4. Wait for the `CI` workflow on the Actions tab.
-5. Settings > Branches (or Rules): protect `main` and require the status check **`CI gate`**. It is selectable
+4. To publish the image, add the repository secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` (an access token with
+   Read & Write). Without them only the publish job fails.
+5. Wait for the `CI` workflow on the Actions tab.
+6. Settings > Branches (or Rules): protect `main` and require the status check **`CI gate`**. It is selectable
    once it has run. After this, change `main` through pull requests.
 
 **Check:** `CI gate` is green and the last job published an image.
@@ -131,10 +133,7 @@ The first request can be slow while the certificate is issued.
 
 **Not tried.** A custom app is made from pasted YAML, so it cannot build the image and may not read `.env`.
 
-1. Use the published image: `ghcr.io/<user>/jacob-server@sha256:<digest>` (see [Upgrade](operations.md#upgrade)
-   for where the digest is; `<user>` in lowercase). The GHCR package starts **private**: make it public
-   (GitHub > your Packages > `jacob-server` > Package settings), or give TrueNAS a registry login with a
-   `read:packages` token.
+1. Use the published image: `<docker-hub-user>/jacob:latest`.
 2. Create datasets for the database and the backups, owned by `10001:10001`, mode 700.
 3. Put copies of `config/` and `deploy/` on a dataset, readable by everyone (`chmod -R a+rX`).
 4. Paste `compose.yaml` with these changes: delete the `build:` block, replace every `${...}` with its value,

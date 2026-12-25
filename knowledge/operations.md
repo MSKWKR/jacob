@@ -100,19 +100,16 @@ git pull
 docker compose up -d --build
 ```
 
-**Published image, by digest:**
+**Published image:** CI pushes `<docker-hub-user>/jacob:latest` and `jacob:sha-<commit>` to Docker Hub.
 
-1. Open the latest `CI` run on `main`, job "Publish image to GHCR". The job summary has a `Digest:` line:
-   `ghcr.io/<user>/jacob-server@sha256:...`.
-2. The package starts private. Make it public (GitHub > your Packages > `jacob-server` > Package settings), or
-   once: `docker login ghcr.io -u <user>` with a token that has `read:packages`.
-3. Put the whole value in `.env` as `JACOB_IMAGE=`, then:
+- TrueNAS: with `:latest` in the YAML, the app shows an update; click **Update**.
+- Compose: put `JACOB_IMAGE=<docker-hub-user>/jacob:latest` in `.env`, then:
 
-   ```sh
-   git pull
-   docker compose pull jacob backup
-   docker compose up -d --no-build
-   ```
+  ```sh
+  git pull
+  docker compose pull jacob backup
+  docker compose up -d --no-build
+  ```
 
 The image is amd64 only. It is the exact image that was smoke-tested and scanned.
 
@@ -120,8 +117,8 @@ The image is amd64 only. It is the exact image that was smoke-tested and scanned
 
 ## Rollback
 
-- Published image: put the previous digest back in `JACOB_IMAGE`, then the same `pull` and `up` commands. Keep a
-  note of the digest you run (it is the `JACOB_IMAGE` line).
+- Published image: use an earlier `jacob:sha-<commit>` in place of `jacob:latest`, then the same `pull` and `up`
+  commands (TrueNAS: edit the app).
 - Local build: `git checkout <old-commit>`, then `docker compose up -d --build`. Later `git checkout main`.
 
 A database written by a newer schema is refused by older code. Then restore the backup taken before the upgrade.
