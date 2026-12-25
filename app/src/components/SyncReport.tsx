@@ -7,7 +7,7 @@ function report(state: SyncState) {
   if (state.status === 'ok') return <p>OK. Connected and synced.</p>
   switch (state.error) {
     case 'not_configured':
-      return <p>No server set up. Entries are kept on this phone only.</p>
+      return <p>No token yet. Entries are kept on this phone only.</p>
     case 'unauthorized':
       return <p>Wrong token. {state.message}</p>
     case 'unreachable':
@@ -16,20 +16,12 @@ function report(state: SyncState) {
           <p>Server unreachable. Check that:</p>
           <ul>
             <li>Tailscale is on, on this phone.</li>
-            <li>The server URL is right.</li>
-            <li>
-              The server’s JACOB_ALLOWED_ORIGIN is exactly <code>{location.origin}</code>. A refusal
-              for this reason also looks like a network failure.
-            </li>
+            <li>The server is running.</li>
           </ul>
         </>
       )
     case 'forbidden_origin':
-      return (
-        <p>
-          {state.message} Set JACOB_ALLOWED_ORIGIN on the server to <code>{location.origin}</code>.
-        </p>
-      )
+      return <p>{state.message} Open the app at the address Tailscale shows for it.</p>
     default:
       return <p>Sync failed. {state.message}</p>
   }

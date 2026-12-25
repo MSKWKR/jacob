@@ -12,7 +12,7 @@ export class ApiError extends Error {
 }
 
 export async function postJson(
-  server: { serverUrl: string; token: string },
+  server: { token: string },
   path: string,
   body: unknown,
   timeoutMs: number,
@@ -24,7 +24,7 @@ export async function postJson(
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
   try {
-    const response = await fetch(`${server.serverUrl}${path}`, {
+    const response = await fetch(path, {
       method: 'POST',
       headers: { Authorization: `Bearer ${server.token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
@@ -33,7 +33,7 @@ export async function postJson(
     if (response.status === 401)
       throw new ApiError('unauthorized', 'The server rejected the token.')
     if (response.status === 403) {
-      throw new ApiError('forbidden_origin', 'The server does not allow this app address.')
+      throw new ApiError('forbidden_origin', 'The server refused this address.')
     }
     if (!response.ok) throw new ApiError('server', `The server answered ${response.status}.`)
     const text = await response.text()

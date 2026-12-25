@@ -1,5 +1,6 @@
-# Build context is the repo root; the image needs only server/ and config/.
+# Build context is the repo root; the image needs only app/, server/ and config/.
 *
+!app
 !server
 !config
 
@@ -18,4 +19,9 @@
 **/*.db-*
 **/*.csv
 server/tests
+app/e2e
+**/node_modules
+**/dist
+**/test-results
+**/playwright-report
 config/import.toml

@@ -9,7 +9,6 @@ import httpx
 from fastapi import FastAPI, Query, Request
 from fastapi.exception_handlers import http_exception_handler
 from fastapi.exceptions import RequestValidationError
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
@@ -17,6 +16,7 @@ from jacob import classify, db, summary, sync
 from jacob.auth import Guard
 from jacob.config import ConfigError, Settings, load_categories, load_settings
 from jacob.models import ClassifyRequest, ClassifyResponse, SyncRequest, SyncResponse
+from jacob.webapp import WebApp
 
 log = logging.getLogger(__name__)
 
@@ -54,19 +54,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             yield
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
-    # The last middleware added is the outermost, so CORS also covers the guard's responses.
-    app.add_middleware(
-        Guard,
-        token=settings.token.get_secret_value(),
-        allowed_origin=settings.allowed_origin,
-    )
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=[settings.allowed_origin],
-        allow_methods=["GET", "POST"],
-        allow_headers=["Authorization", "Content-Type"],
-        allow_credentials=False,
-    )
+    app.add_middleware(Guard, token=settings.token.get_secret_value())
 
     @app.exception_handler(RequestValidationError)
     async def invalid(request: Request, exc: RequestValidationError):
@@ -115,4 +103,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             ).fetchall()
         return summary.summarize(rows, month)
 
+    # Last, so that it only gets what no route above has claimed.
+    if settings.app_dir is not None:
+        app.mount("/", WebApp(settings.app_dir))
     return app

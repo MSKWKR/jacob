@@ -1,5 +1,4 @@
 import { expect, test } from './fixtures'
-import { APP_ORIGIN } from './env'
 import {
   add,
   connect,
@@ -191,20 +190,9 @@ test('entries stay pending while the server is down, then get classified', async
     .toEqual([{ item: 'chicken bento', category: 'Food', status: 'ok' }])
 })
 
-test('says so when the token is wrong', async ({ page, server }) => {
-  await saveAndTest(page, server.url, 'x'.repeat(64))
+test('says so when the token is wrong', async ({ page }) => {
+  await saveAndTest(page, 'x'.repeat(64))
 
   await expect(page.getByText(/^Wrong token\./)).toBeVisible()
   await expect(page.getByRole('banner').getByRole('status')).toHaveText('Not synced: wrong token')
-})
-
-test.describe('with a server that allows another origin', () => {
-  test.use({ allowedOrigin: 'http://127.0.0.1:1' })
-
-  test('shows the unreachable message with the origin to allow', async ({ page, server }) => {
-    await saveAndTest(page, server.url, server.token)
-
-    await expect(page.getByText('Server unreachable. Check that:')).toBeVisible()
-    await expect(page.getByRole('code')).toHaveText(APP_ORIGIN)
-  })
 })

@@ -3,7 +3,7 @@ import { daysSinceBackup, getBackupStatus, isStale } from './backupStatus'
 import { db, setMeta } from './db'
 import { addEntry, deleteEntry, setCategory, updateEntry } from './entries'
 import { dirtyCount, entriesForMonth, needsReview, recentEntries } from './queries'
-import { getCategories, getSettings, normalizeServerUrl, saveSettings } from './settings'
+import { getCategories, getSettings, saveSettings } from './settings'
 import { resetDb } from './testing'
 import { ValidationError } from './validate'
 
@@ -125,24 +125,9 @@ describe('queries', () => {
 })
 
 describe('settings', () => {
-  it.each([
-    ['host.example', 'https://host.example'],
-    [' https://Host.example/path/?q=1 ', 'https://host.example'],
-    ['http://localhost:8787/', 'http://localhost:8787'],
-    ['http://127.0.0.1:8787', 'http://127.0.0.1:8787'],
-    ['', ''],
-  ])('normalizes %j', (input, url) => {
-    expect(normalizeServerUrl(input)).toBe(url)
-  })
-
-  it.each(['http://host.example', 'ftp://host.example', 'https://'])('rejects %j', (input) => {
-    expect(() => normalizeServerUrl(input)).toThrow()
-  })
-
   it('stores settings and falls back to bundled categories', async () => {
-    await saveSettings({ serverUrl: 'host.example', token: ' abc ', lastPaymentMethod: 'cod' })
+    await saveSettings({ token: ' abc ', lastPaymentMethod: 'cod' })
     expect(await getSettings()).toEqual({
-      serverUrl: 'https://host.example',
       token: 'abc',
       lastPaymentMethod: 'cod',
     })

@@ -4,14 +4,11 @@ import type { Plugin } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import { defineConfig } from 'vitest/config'
 
-const base = (process.env.BASE_PATH || '/').replace(/\/?$/, '/')
-
 /** Build only: the dev server needs inline scripts and a websocket that this policy would block. */
 function csp(): Plugin {
-  const local = process.env.E2E === '1' ? ' http://127.0.0.1:*' : ''
   const policy = [
     "default-src 'self'",
-    `connect-src 'self' https:${local}`,
+    "connect-src 'self'",
     "img-src 'self' data: blob:",
     "style-src 'self' 'unsafe-inline'",
     "object-src 'none'",
@@ -32,7 +29,6 @@ function csp(): Plugin {
 }
 
 export default defineConfig({
-  base,
   plugins: [
     react(),
     csp(),
@@ -44,9 +40,9 @@ export default defineConfig({
         description: 'Personal bookkeeping',
         display: 'standalone',
         orientation: 'portrait',
-        id: base,
-        start_url: base,
-        scope: base,
+        id: '/',
+        start_url: '/',
+        scope: '/',
         theme_color: '#FFC42E',
         background_color: '#FFFFFF',
         icons: [
@@ -61,10 +57,15 @@ export default defineConfig({
           },
         ],
       },
-      workbox: { globPatterns: ['**/*.{js,css,html,png,woff2,webmanifest}'] },
+      workbox: {
+        globPatterns: ['**/*.{js,css,html,png,woff2,webmanifest}'],
+        navigateFallbackDenylist: [/^\/(api\/|health$)/],
+      },
     }),
   ],
   server: {
+    // The app calls its own address; in development that is passed on to the API server.
+    proxy: { '/api': 'http://127.0.0.1:8000' },
     // Default categories live in ../config. Keep this list narrow: the repo root holds .env.
     fs: {
       allow: ['.', '../config'].map((dir) => fileURLToPath(new URL(dir, import.meta.url))),

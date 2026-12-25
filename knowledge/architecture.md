@@ -1,13 +1,14 @@
 # Architecture
 
 ```
-iPhone PWA (GitHub Pages)          Docker host
+iPhone PWA                         Docker host
   React + Dexie/IndexedDB   --->   tailscale (HTTPS :443) -> jacob:8787 (FastAPI) -> OpenRouter (Jev)
   works offline            Tailscale                          |  SQLite (WAL)
                                                             backup -> backup directory
 ```
 
-GitHub Pages serves only static files. Data goes from the phone to your server.
+The server also serves the built app (`JACOB_APP_DIR`, set in the image), so app and API share one address and the
+app never needs to know it.
 
 ## App (`app/src/`)
 
@@ -28,7 +29,7 @@ in `categoryStyle.ts`: related categories share a hue, so an icon or a name alwa
 
 | File | Role |
 |---|---|
-| `jacob/main.py`, `jacob/auth.py` | Routes; token, origin and size guard |
+| `jacob/main.py`, `jacob/auth.py`, `jacob/webapp.py` | Routes; token, origin and size guard; the app's files |
 | `jacob/sync.py`, `jacob/db.py`, `jacob/models.py` | Merge rules and the only write paths; schema; validation |
 | `jacob/classify.py`, `jacob/jev.py` | Classification order; the only code that knows OpenRouter |
 | `import_csv.py`, `backup.py`, `accuracy.py` | Command line tools |

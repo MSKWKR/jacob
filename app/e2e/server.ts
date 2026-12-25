@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect } from '@playwright/test'
 import type { Entry, ItemMapping, Summary } from '../src/lib/types'
-import { FAKE_JEV_PORT } from './env'
+import { APP_DIR, FAKE_JEV_PORT } from './env'
 
 const SERVER_DIR = fileURLToPath(new URL('../../server', import.meta.url))
 
@@ -28,12 +28,11 @@ export class ApiServer {
   private constructor(
     private readonly dir: string,
     private readonly port: number,
-    private readonly allowedOrigin: string,
   ) {}
 
-  static async create(allowedOrigin: string): Promise<ApiServer> {
+  static async create(): Promise<ApiServer> {
     const dir = await mkdtemp(join(tmpdir(), 'jacob-e2e-'))
-    return new ApiServer(dir, await freePort(), allowedOrigin)
+    return new ApiServer(dir, await freePort())
   }
 
   get url(): string {
@@ -57,7 +56,7 @@ export class ApiServer {
           ...Object.fromEntries(inherited),
           NO_PROXY: '127.0.0.1,localhost',
           JACOB_TOKEN: this.token,
-          JACOB_ALLOWED_ORIGIN: this.allowedOrigin,
+          JACOB_APP_DIR: APP_DIR,
           JACOB_DB_PATH: join(this.dir, 'jacob.db'),
           JACOB_OPENROUTER_API_KEY: 'fake-key',
           JACOB_DECISIONS_URL: `http://127.0.0.1:${FAKE_JEV_PORT}/api/v1/decisions`,

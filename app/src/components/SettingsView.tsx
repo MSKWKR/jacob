@@ -19,7 +19,6 @@ const PERSISTENCE: Record<Persistence, string> = {
 }
 
 function ServerForm({ saved }: { saved: Settings }) {
-  const [url, setUrl] = useState(saved.serverUrl)
   const [token, setToken] = useState(saved.token)
   const [visible, setVisible] = useState(false)
   const [error, setError] = useState('')
@@ -30,8 +29,7 @@ function ServerForm({ saved }: { saved: Settings }) {
     setError('')
     setBusy(true)
     try {
-      await saveSettings({ serverUrl: url, token })
-      setUrl((await getSettings()).serverUrl)
+      await saveSettings({ token })
       await syncNow()
     } catch (failure) {
       setError(toFormError(failure).message)
@@ -42,25 +40,6 @@ function ServerForm({ saved }: { saved: Settings }) {
 
   return (
     <form onSubmit={save} noValidate>
-      <label className="field">
-        <span>Server URL</span>
-        <input
-          type="text"
-          inputMode="url"
-          value={url}
-          onChange={(e) => setUrl(e.target.value)}
-          autoCapitalize="off"
-          autoCorrect="off"
-          autoComplete="off"
-          spellCheck={false}
-          aria-invalid={error !== ''}
-        />
-      </label>
-      {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
       <div className="token">
         <label className="field">
           <span>Token</span>
@@ -78,6 +57,11 @@ function ServerForm({ saved }: { saved: Settings }) {
           {visible ? 'Hide' : 'Show'}
         </button>
       </div>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
       <div className="actions">
         <button type="submit" className="primary" disabled={busy}>
           Save and test

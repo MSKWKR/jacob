@@ -9,14 +9,13 @@ from starlette.responses import JSONResponse
 log = logging.getLogger(__name__)
 
 MAX_BODY = 5 * 1024 * 1024
-_PUBLIC_PATHS = {"/health"}
+_API = "/api/"
 
 
 class Guard:
-    def __init__(self, app, *, token: str, allowed_origin: str, max_body: int = MAX_BODY):
+    def __init__(self, app, *, token: str, max_body: int = MAX_BODY):
         self.app = app
         self.token = token.encode()
-        self.origin = allowed_origin.encode()
         self.max_body = max_body
 
     async def __call__(self, scope, receive, send):
@@ -28,10 +27,10 @@ class Guard:
             return
 
         headers = scope["headers"]
-        if any(name == b"origin" and value != self.origin for name, value in headers):
+        if not _same_origin(headers):
             await _error(403, "Origin not allowed", scope, receive, send)
             return
-        if scope["path"] not in _PUBLIC_PATHS and not self._authorized(headers):
+        if not _public(scope) and not self._authorized(headers):
             await _error(
                 401,
                 "Invalid or missing token",
@@ -93,6 +92,19 @@ class Guard:
                 return None
             if not message.get("more_body", False):
                 return bytes(body)
+
+
+def _public(scope) -> bool:
+    """The health check and the app's own files. They hold no data."""
+    return scope["method"] in ("GET", "HEAD") and not scope["path"].startswith(_API)
+
+
+def _same_origin(headers) -> bool:
+    """Only the app served from this address may call; other sites and "null" may not."""
+    host = next((value for name, value in headers if name == b"host"), b"")
+    return all(
+        value.partition(b"://")[2] == host and host for name, value in headers if name == b"origin"
+    )
 
 
 async def _error(status, detail, scope, receive, send, headers=None):

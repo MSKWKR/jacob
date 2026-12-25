@@ -51,7 +51,7 @@ export class FakeServer {
   }
 
   fetch = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
-    const path = new URL(String(input)).pathname
+    const path = new URL(String(input), 'https://host.example').pathname
     const body = JSON.parse(String(init?.body))
     let answer: unknown
     let call: number

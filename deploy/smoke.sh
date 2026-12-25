@@ -50,12 +50,10 @@ fail() {
 }
 
 token=$(openssl rand -hex 32)
-origin="https://smoke.example"
 mkdir "$tmp/data" "$tmp/backups"
 chmod 0777 "$tmp/data" "$tmp/backups"
 cat >"$tmp/env" <<ENV
 JACOB_TOKEN=$token
-JACOB_ALLOWED_ORIGIN=$origin
 TS_AUTHKEY=unused-the-tailscale-service-is-not-started
 JACOB_DATA_DIR=$tmp/data
 JACOB_BACKUP_HOST_DIR=$tmp/backups
@@ -74,7 +72,7 @@ say "placeholder token refuses to start"
 placeholder=$(sed -n 's/^JACOB_TOKEN=//p' "$root/.env.example")
 code=0
 output=$(timeout 60 docker run --name "$project-placeholder" --network none \
-  -e JACOB_TOKEN="$placeholder" -e JACOB_ALLOWED_ORIGIN="$origin" "$image" 2>&1) || code=$?
+  -e JACOB_TOKEN="$placeholder" "$image" 2>&1) || code=$?
 ((code != 0 && code != 124)) || fail "server started with the placeholder token (exit $code)"
 grep -q "JACOB_TOKEN" <<<"$output" || fail "no JACOB_TOKEN message: $output"
 
@@ -91,7 +89,7 @@ status_of() {
 # sync ENTRIES_JSON: push the rows and pull everything.
 sync() {
   curl -fsS --max-time 10 "$base/api/v1/sync" \
-    -H "Authorization: Bearer $token" -H "Origin: $origin" -H "Content-Type: application/json" \
+    -H "Authorization: Bearer $token" -H "Origin: $base" -H "Content-Type: application/json" \
     -d "{\"since\":null,\"server_id\":null,\"changes\":{\"entries\":$1,\"item_mappings\":[]}}"
 }
 
@@ -117,6 +115,15 @@ say "health and authentication"
 [[ $(status_of -X POST "$base/api/v1/sync") == 401 ]] || fail "no token was not 401"
 [[ $(status_of -X POST -H "Authorization: Bearer wrong" "$base/api/v1/sync") == 401 ]] ||
   fail "wrong token was not 401"
+
+say "the app is served, and only to its own origin"
+page=$(curl -fsS --max-time 10 "$base/")
+grep -q '<title>JACOB</title>' <<<"$page" || fail "no app at /: $page"
+script=$(grep -o '/assets/[^"]*\.js' <<<"$page" | head -1)
+[[ $script && $(status_of "$base$script") == 200 ]] || fail "app script missing: $script"
+[[ $(status_of "$base/sw.js") == 200 ]] || fail "no service worker"
+[[ $(status_of -X POST -H "Authorization: Bearer $token" -H "Origin: https://evil.example" "$base/api/v1/sync") == 403 ]] ||
+  fail "another origin was not 403"
 
 say "sync round trip survives recreation"
 server_id=$(sync "[$(entry 0 2026-01-31T08:00:00.000Z)]" | json 'd["server_id"]')

@@ -11,7 +11,7 @@ from jacob.main import create_app
 
 REPO = Path(__file__).resolve().parents[2]
 TOKEN = "t" * 40
-ORIGIN = "https://app.example"
+ORIGIN = "http://testserver"
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
 DECISIONS_URL = "https://jev.test/api/v1/decisions"
 OLD = "2026-01-01T00:00:00.000Z"
@@ -31,7 +31,6 @@ def make_settings(tmp_path):
     def make(**overrides) -> Settings:
         values = {
             "token": TOKEN,
-            "allowed_origin": ORIGIN,
             "openrouter_api_key": "sk-test-secret",
             "decisions_url": DECISIONS_URL,
             "db_path": tmp_path / "data" / "jacob.db",

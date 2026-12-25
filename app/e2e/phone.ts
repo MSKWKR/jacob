@@ -24,15 +24,14 @@ export async function serviceWorkerReady(page: Page): Promise<void> {
   })
 }
 
-export async function saveAndTest(page: Page, url: string, token: string): Promise<void> {
+export async function saveAndTest(page: Page, token: string): Promise<void> {
   await goTo(page, 'Settings')
-  await page.getByLabel('Server URL', { exact: true }).fill(url)
   await page.getByLabel('Token', { exact: true }).fill(token)
   await page.getByRole('button', { name: 'Save and test' }).click()
 }
 
 export async function connect(page: Page, server: ApiServer): Promise<void> {
-  await saveAndTest(page, server.url, server.token)
+  await saveAndTest(page, server.token)
   await expect(page.getByText('OK. Connected and synced.')).toBeVisible()
   await goTo(page, 'Entries')
 }
