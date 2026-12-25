@@ -1,3 +1,4 @@
+import json
 import logging
 
 import pytest
@@ -73,9 +74,11 @@ def test_unusable_database_location_fails_clearly(make_settings, tmp_path):
 
 
 def test_categories_load_and_reject_duplicates(tmp_path):
-    categories = load_categories(REPO / "config" / "categories.json")
-    assert [c.name for c in categories][:2] == ["Food", "Groceries"]
-    assert len(categories) == 11
+    # The owner edits this list, so only its shape is fixed here.
+    shipped = REPO / "config" / "categories.json"
+    names = [c.name for c in load_categories(shipped)]
+    assert names == [c["name"] for c in json.loads(shipped.read_text(encoding="utf-8"))]
+    assert "Food" in names
     path = tmp_path / "c.json"
     path.write_text('[{"name":"A","description":"a"},{"name":"A","description":"b"}]')
     with pytest.raises(ConfigError):

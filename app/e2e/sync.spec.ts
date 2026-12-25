@@ -22,7 +22,7 @@ test('classifies a new entry once the server is configured', async ({ page, serv
 
   await add(page, 'chicken bento 90')
 
-  await expect(row(page, /chicken bento 90 Food · Cash/)).toBeVisible()
+  await expect(row(page, /chicken bento 90 Food Cash/)).toBeVisible()
   await expect
     .poll(() => server.entries('item', 'amount', 'category', 'status', 'source', 'occurred_on'))
     .toEqual([
@@ -79,13 +79,13 @@ test('edits and deletes reach the server', async ({ page, server }) => {
   const dialog = await openEntry(page, /chicken bento/)
   await dialog.getByLabel('Item').fill('pork bento')
   await dialog.getByLabel('Amount').fill('105.5')
-  await dialog.getByLabel('Category').selectOption('Groceries')
+  await dialog.getByLabel('Category').selectOption('Clothes')
   await dialog.getByLabel('Date', { exact: true }).fill('2026-01-15')
   await dialog.getByRole('button', { name: 'Save' }).click()
   await expect(dialog).toBeHidden()
 
-  await expect(row(page, /pork bento 105\.5 Groceries/)).toBeVisible()
-  const edited = { item: 'pork bento', amount: 105.5, category: 'Groceries' }
+  await expect(row(page, /pork bento 105\.5 Clothes/)).toBeVisible()
+  const edited = { item: 'pork bento', amount: 105.5, category: 'Clothes' }
   await expect
     .poll(() => server.entries('item', 'amount', 'category', 'occurred_on', 'deleted'))
     .toEqual([{ ...edited, occurred_on: '2026-01-15', deleted: 0 }])
@@ -101,15 +101,15 @@ test('a fresh phone gets everything back from the server', async ({ page, browse
   await add(page, 'chicken bento 90')
   await add(page, 'mystery thing 50')
   await add(page, 'typo 1')
-  await page.getByRole('combobox', { name: 'Category for mystery thing' }).selectOption('Travel')
-  await page.getByRole('button', { name: 'Confirm Travel for mystery thing' }).click()
+  await page.getByRole('combobox', { name: 'Category for mystery thing' }).selectOption('Education')
+  await page.getByRole('button', { name: 'Confirm Education for mystery thing' }).click()
   await expect(row(page, /typo 1 Shopping/)).toBeVisible()
   await deleteRow(page, /typo/)
   await expect
     .poll(() => server.entries('item', 'category', 'deleted'))
     .toEqual([
       { item: 'chicken bento', category: 'Food', deleted: 0 },
-      { item: 'mystery thing', category: 'Travel', deleted: 0 },
+      { item: 'mystery thing', category: 'Education', deleted: 0 },
       { item: 'typo', category: 'Shopping', deleted: 1 },
     ])
   const before = await server.rows()
@@ -123,13 +123,13 @@ test('a fresh phone gets everything back from the server', async ({ page, browse
   await connect(phone, server)
 
   await expect(row(phone, /chicken bento 90 Food/)).toBeVisible()
-  await expect(row(phone, /mystery thing 50 Travel/)).toBeVisible()
+  await expect(row(phone, /mystery thing 50 Education/)).toBeVisible()
   await expect(row(phone, /typo/)).toHaveCount(0)
   expect(await server.rows()).toEqual(before)
   // The item mappings came back too.
   await fresh.setOffline(true)
   await add(phone, 'mystery thing 70')
-  await expect(row(phone, /mystery thing 70 Travel/)).toBeVisible()
+  await expect(row(phone, /mystery thing 70 Education/)).toBeVisible()
   await fresh.close()
 })
 
