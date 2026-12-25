@@ -5,6 +5,11 @@ updates:
     directory: /app
     schedule:
       interval: weekly
+    # typescript-eslint supports TypeScript <6.1.0 only; a newer one makes the whole update job fail.
+    # Remove this once its peer range allows 7. Security updates are not affected.
+    ignore:
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
   - package-ecosystem: uv
     directory: /server
     schedule:
