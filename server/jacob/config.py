@@ -16,6 +16,11 @@ from pydantic_settings import BaseSettings, SettingsConfigDict, SettingsError
 
 _DEFAULT_CATEGORIES = Path(__file__).resolve().parents[2] / "config" / "categories.json"
 _LEDGER_ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,47}")
+_FIREBASE_PROJECT_ID = re.compile(r"[a-z0-9][a-z0-9-]{3,62}")
+_DEFAULT_FIREBASE_JWKS_URL = (
+    "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com"
+)
+_PLACEHOLDERS = {"fill_in", "change-me", "changeme", "your-project-id", "your-api-key"}
 
 
 class ConfigError(Exception):
@@ -60,7 +65,10 @@ class StorageSettings(BaseSettings):
 
 
 class Settings(StorageSettings):
-    ledgers: dict[str, list[SecretStr]]
+    firebase_project_id: str
+    firebase_api_key: str
+    firebase_auth_domain: str = ""
+    firebase_jwks_url: str = _DEFAULT_FIREBASE_JWKS_URL
     # Directory of the built app; without it the server answers the API only.
     app_dir: Path | None = None
     openrouter_api_key: SecretStr = SecretStr("")
@@ -71,17 +79,37 @@ class Settings(StorageSettings):
     classify_daily_limit: int = Field(50, ge=0, le=1000)
     categories_file: Path = _DEFAULT_CATEGORIES
 
-    @field_validator("ledgers")
+    @property
+    def effective_firebase_auth_domain(self) -> str:
+        return self.firebase_auth_domain or f"{self.firebase_project_id}.firebaseapp.com"
+
+    @field_validator("firebase_project_id")
     @classmethod
-    def _check_ledgers(cls, ledgers: dict[str, list[SecretStr]]) -> dict[str, list[SecretStr]]:
-        if not ledgers or any(_LEDGER_ID.fullmatch(name) is None for name in ledgers):
-            raise ValueError("must contain ledger IDs of 1–48 lowercase letters, digits, - or _")
-        tokens = [token.get_secret_value() for devices in ledgers.values() for token in devices]
-        if any(re.fullmatch(r"[0-9a-f]{64}", token) is None for token in tokens):
-            raise ValueError("device codes must be generated with: openssl rand -hex 32")
-        if len(tokens) != len(set(tokens)):
-            raise ValueError("device codes must be unique across all ledgers")
-        return ledgers
+    def _check_project_id(cls, value: str) -> str:
+        trimmed = value.strip()
+        if trimmed.lower() in _PLACEHOLDERS or _FIREBASE_PROJECT_ID.fullmatch(trimmed) is None:
+            raise ValueError("must be a valid Firebase project ID")
+        return trimmed
+
+    @field_validator("firebase_api_key")
+    @classmethod
+    def _check_api_key(cls, value: str) -> str:
+        trimmed = value.strip()
+        if (
+            not trimmed
+            or trimmed.lower() in _PLACEHOLDERS
+            or re.fullmatch(r"[\x21-\x7e]{10,200}", trimmed) is None
+        ):
+            raise ValueError("must be a valid Firebase Web API key")
+        return trimmed
+
+    @field_validator("firebase_auth_domain")
+    @classmethod
+    def _check_auth_domain(cls, value: str) -> str:
+        trimmed = value.strip()
+        if trimmed and re.fullmatch(r"[a-zA-Z0-9.-]{3,253}", trimmed) is None:
+            raise ValueError("must be a valid domain name")
+        return trimmed
 
     @field_validator("app_dir")
     @classmethod
@@ -95,7 +123,7 @@ def load_settings() -> Settings:
     try:
         return Settings()
     except SettingsError:
-        raise ConfigError("Invalid configuration: JACOB_LEDGERS must be a JSON object") from None
+        raise ConfigError("Invalid configuration") from None
     except ValidationError as exc:
         problems = "; ".join(
             f"JACOB_{str(error['loc'][0]).upper()}: {error['msg']}" for error in exc.errors()

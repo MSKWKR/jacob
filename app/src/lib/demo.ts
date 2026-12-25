@@ -40,8 +40,10 @@ export function sampleCsv(): Blob {
 /** The public Pages build keeps its changes in its own IndexedDB and has no network API. */
 export function demoResponse(path: string, body: unknown): unknown {
   switch (path) {
+    case '/api/v1/auth-config':
+      return { apiKey: 'demo', authDomain: 'demo', projectId: 'demo' }
     case '/api/v1/session':
-      return { ledger: 'demo' }
+      return { ledger: 'demo', email: 'demo@jacob.local' }
     case '/api/v1/sync':
       return {
         cursor: 1,

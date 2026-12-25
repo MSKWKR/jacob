@@ -62,6 +62,7 @@ test('exports JSON and imports it into a fresh phone', async ({ page, context, b
   expect(data.entries).toHaveLength(3)
 
   const fresh = await browser.newContext()
+  await server.firebase.attach(fresh)
   const phone = await fresh.newPage()
   await openApp(phone)
   await connect(phone, server)

@@ -36,9 +36,8 @@ uv run ruff format --check .
 uv run pip-audit
 
 # run it on http://localhost:8000
-code=$(openssl rand -hex 32)
-export JACOB_LEDGERS="{\"personal\":[\"$code\"]}"
-echo "$code"
+export JACOB_FIREBASE_PROJECT_ID=your-firebase-project-id
+export JACOB_FIREBASE_API_KEY=your-firebase-web-api-key
 uv run uvicorn --factory jacob.main:create_app
 ```
 

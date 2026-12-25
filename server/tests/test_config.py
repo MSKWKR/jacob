@@ -6,11 +6,15 @@ from fastapi.testclient import TestClient
 
 from jacob.config import ConfigError, Settings, StorageSettings, load_categories
 from jacob.main import create_app
-from tests.conftest import LEDGER, REPO, TOKEN
+from tests.conftest import API_KEY, PROJECT_ID, REPO
 
 
 def environment(monkeypatch, tmp_path, **values):
-    values = {"LEDGERS": json.dumps({LEDGER: [TOKEN]}), "DB_PATH": str(tmp_path / "j.db")} | values
+    values = {
+        "FIREBASE_PROJECT_ID": PROJECT_ID,
+        "FIREBASE_API_KEY": API_KEY,
+        "DB_PATH": str(tmp_path / "j.db"),
+    } | values
     for name, value in values.items():
         if value is not None:
             monkeypatch.setenv(f"JACOB_{name}", value)
@@ -21,6 +25,11 @@ def test_app_starts_from_environment_with_defaults(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
     with TestClient(create_app()) as client:
         assert client.get("/health").json() == {"status": "ok"}
+        assert client.get("/api/v1/auth-config").json() == {
+            "apiKey": API_KEY,
+            "authDomain": f"{PROJECT_ID}.firebaseapp.com",
+            "projectId": PROJECT_ID,
+        }
     settings = Settings()
     assert settings.confidence_threshold == 0.8
     assert settings.model == "typesafe/jev-1.16"
@@ -30,13 +39,15 @@ def test_app_starts_from_environment_with_defaults(monkeypatch, tmp_path):
 @pytest.mark.parametrize(
     ("name", "value"),
     [
-        ("LEDGERS", "change-me"),
-        ("LEDGERS", '{"personal":["change-me"]}'),
-        ("LEDGERS", '{"personal":["short-secret"]}'),
-        ("LEDGERS", None),
-        ("LEDGERS", ""),
-        ("LEDGERS", json.dumps({LEDGER: [TOKEN], "other": [TOKEN]})),
-        ("LEDGERS", json.dumps({"../other": [TOKEN]})),
+        ("FIREBASE_PROJECT_ID", "FILL_IN"),
+        ("FIREBASE_PROJECT_ID", "Bad_Project"),
+        ("FIREBASE_PROJECT_ID", None),
+        ("FIREBASE_PROJECT_ID", ""),
+        ("FIREBASE_API_KEY", "FILL_IN"),
+        ("FIREBASE_API_KEY", "short"),
+        ("FIREBASE_API_KEY", None),
+        ("FIREBASE_API_KEY", ""),
+        ("FIREBASE_AUTH_DOMAIN", "bad domain with spaces"),
         ("APP_DIR", "/nowhere/at/all"),
         ("CONFIDENCE_THRESHOLD", "7"),
     ],

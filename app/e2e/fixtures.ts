@@ -16,6 +16,10 @@ export const test = base.extend<{ server: ApiServer }>({
   baseURL: async ({ server }, provide) => {
     await provide(server.url)
   },
+  context: async ({ context, server }, provide) => {
+    await server.firebase.attach(context)
+    await provide(context)
+  },
 })
 
 export { expect } from '@playwright/test'

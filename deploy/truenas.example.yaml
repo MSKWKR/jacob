@@ -1,8 +1,10 @@
 # Install via YAML in TrueNAS Apps. App name: jacob.
 # Save a private copy as truenas.yaml before filling it in. Never commit that copy.
 # In the TrueNAS shell, run once:
-#   sudo install -d -m 700 -o 10001 -g 10001 /mnt/Family/apps/jacob/db /mnt/Family/apps/jacob/backups
-# Run openssl rand -hex 32 once per device and put the distinct codes below.
+#   sudo mkdir -p /mnt/Family/apps/jacob/db /mnt/Family/apps/jacob/backups
+#   sudo chown 10001:10001 /mnt/Family/apps/jacob/db /mnt/Family/apps/jacob/backups
+#   sudo chmod 700 /mnt/Family/apps/jacob/db /mnt/Family/apps/jacob/backups
+# In Firebase Console: enable Authentication -> Sign-in method -> Email/Password.
 
 x-app: &app
   image: mskwkr/jacob:latest
@@ -30,9 +32,11 @@ services:
     <<: *app
     environment:
       TZ: Asia/Taipei
-      # Add one entry per person. Add another code to that person's list for each extra device.
-      # Use stable lowercase IDs. Never recycle an ID for another person.
-      JACOB_LEDGERS: '{"person-1":["FILL_IN"],"person-2":["FILL_IN"]}'
+      # From Firebase Console -> Project settings -> Your apps (Web app).
+      JACOB_FIREBASE_PROJECT_ID: "FILL_IN"
+      JACOB_FIREBASE_API_KEY: "FILL_IN"
+      # Optional; defaults to <project-id>.firebaseapp.com
+      JACOB_FIREBASE_AUTH_DOMAIN: ""
       # Optional. Add an OpenRouter key to enable Jev categorization.
       JACOB_OPENROUTER_API_KEY: ""
       JACOB_CLASSIFY_DAILY_LIMIT: "50"

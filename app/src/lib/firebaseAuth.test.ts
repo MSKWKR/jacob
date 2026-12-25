@@ -1,0 +1,137 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { db } from './db'
+import {
+  checkEmailVerified,
+  clearCachedAuthConfig,
+  getValidIdToken,
+  sendPasswordReset,
+  signIn,
+  signOut,
+  signUp,
+} from './firebaseAuth'
+import { getSettings } from './settings'
+import { resetDb } from './testing'
+
+beforeEach(async () => {
+  await resetDb()
+  clearCachedAuthConfig()
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+function mockFetch(handlers: Record<string, (body: unknown) => Response>) {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input)
+      const key = Object.keys(handlers).find((prefix) => url.includes(prefix))
+      if (!key) throw new Error(`Unexpected fetch: ${url}`)
+      const body = init?.body ? JSON.parse(String(init.body)) : null
+      return handlers[key](body)
+    }),
+  )
+}
+
+describe('firebaseAuth', () => {
+  it('signs up, sends verification email, and unlocks ledger after verification', async () => {
+    let verified = false
+    let verificationEmails = 0
+    mockFetch({
+      '/api/v1/auth-config': () =>
+        Response.json({ apiKey: 'test-key', authDomain: 'test.firebaseapp.com', projectId: 'test' }),
+      'accounts:signUp': () =>
+        Response.json({
+          idToken: 'id-unverified',
+          refreshToken: 'ref-1',
+          expiresIn: '3600',
+          email: 'alice@example.com',
+        }),
+      'accounts:sendOobCode': (body) => {
+        if ((body as { requestType: string }).requestType === 'VERIFY_EMAIL') verificationEmails++
+        return Response.json({ email: 'alice@example.com' })
+      },
+      'securetoken.googleapis.com/v1/token': () =>
+        Response.json({
+          id_token: verified ? 'id-verified' : 'id-unverified',
+          refresh_token: 'ref-2',
+          expires_in: '3600',
+        }),
+      'accounts:lookup': () =>
+        Response.json({
+          users: [{ email: 'alice@example.com', emailVerified: verified }],
+        }),
+      '/api/v1/session': () =>
+        Response.json({ ledger: 'u-0123456789abcdef0123456789abcdef', email: 'alice@example.com' }),
+    })
+
+    await signUp('alice@example.com', 'secret123')
+    expect(verificationEmails).toBe(1)
+    let settings = await getSettings()
+    expect(settings.email).toBe('alice@example.com')
+    expect(settings.emailVerified).toBe(false)
+    expect(settings.ledger).toBeNull()
+
+    expect(await checkEmailVerified()).toBe(false)
+
+    verified = true
+    expect(await checkEmailVerified()).toBe(true)
+    settings = await getSettings()
+    expect(settings.emailVerified).toBe(true)
+    expect(settings.ledger).toBe('u-0123456789abcdef0123456789abcdef')
+    expect(await getValidIdToken()).toBe('id-verified')
+  })
+
+  it('signs in verified user, sends password reset, and clears local data on sign out', async () => {
+    let resetEmails = 0
+    mockFetch({
+      '/api/v1/auth-config': () =>
+        Response.json({ apiKey: 'test-key', authDomain: 'test.firebaseapp.com', projectId: 'test' }),
+      'accounts:signInWithPassword': () =>
+        Response.json({
+          idToken: 'id-ok',
+          refreshToken: 'ref-ok',
+          expiresIn: '3600',
+          email: 'bob@example.com',
+        }),
+      'accounts:lookup': () =>
+        Response.json({ users: [{ email: 'bob@example.com', emailVerified: true }] }),
+      '/api/v1/session': () =>
+        Response.json({ ledger: 'u-fedcba9876543210fedcba9876543210', email: 'bob@example.com' }),
+      'accounts:sendOobCode': () => {
+        resetEmails++
+        return Response.json({ email: 'bob@example.com' })
+      },
+    })
+
+    const result = await signIn('bob@example.com', 'password123')
+    expect(result.emailVerified).toBe(true)
+    await db.entries.put({
+      id: '00000000-0000-4000-8000-000000000001',
+      item: 'coffee',
+      amount: 80,
+      category: 'Food',
+      confidence: null,
+      status: 'ok',
+      source: 'user',
+      payment_method: 'cash',
+      occurred_on: '2026-03-01',
+      created_at: '2026-03-01T00:00:00.000Z',
+      updated_at: '2026-03-01T00:00:00.000Z',
+      deleted: 0,
+      dedupe_key: null,
+      dirty: 0,
+    })
+
+    await sendPasswordReset('bob@example.com')
+    expect(resetEmails).toBe(1)
+
+    await signOut()
+    expect(await db.entries.count()).toBe(0)
+    const after = await getSettings()
+    expect(after.ledger).toBeNull()
+    expect(after.email).toBeNull()
+    expect(after.emailVerified).toBe(false)
+  })
+})
