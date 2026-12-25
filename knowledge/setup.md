@@ -225,7 +225,8 @@ A dry run writes nothing and calls nothing. Edit `config/import.toml` until its 
 | unrecognised date | ROC years (`115/03/05`) are not supported: convert them to `2026-03-05` in the file first |
 | `amount = ""  # no column recognised`, with separate expense and income columns | Set `amount` to the **expense** column. Income rows are then skipped as "amount is not a number" |
 
-Columns are auto-detected from common English and Traditional Chinese headers. Files may be UTF-8, UTF-16 or
+Columns are auto-detected from common English and Traditional Chinese headers. A summary block above the header
+is skipped. Files may be UTF-8, UTF-16 or
 Big5; for anything else add `--encoding NAME`. Instead of mapping every old category, `--classify-unmapped` lets
 Jev decide those rows.
 

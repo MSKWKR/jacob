@@ -59,9 +59,9 @@ def test_below_threshold_stores_no_mapping(client, jev):
 
 
 def test_pushed_user_mapping_skips_jev(client, jev):
-    sync(client, mappings=[mapping(item="chicken bento", category="Groceries")])
+    sync(client, mappings=[mapping(item="chicken bento", category="Shopping")])
     result = classify(client, "ＣＨＩＣＫＥＮ　bento")
-    assert (result["category"], result["source"], result["status"]) == ("Groceries", "user", "ok")
+    assert (result["category"], result["source"], result["status"]) == ("Shopping", "user", "ok")
     assert jev.call_count == 0
 
 
@@ -91,7 +91,7 @@ def test_stale_user_mapping_is_not_overwritten(client, jev):
 
 
 def test_user_choice_made_during_the_call_wins(client, settings, jev):
-    chosen = mapping(item="chicken bento", category="Groceries")
+    chosen = mapping(item="chicken bento", category="Shopping")
 
     def confirm_meanwhile(request):
         # Writing here would time out if the request held a transaction across the call.
@@ -102,7 +102,7 @@ def test_user_choice_made_during_the_call_wins(client, settings, jev):
     jev.mock(side_effect=confirm_meanwhile)
     result = classify(client)
     assert (result["category"], result["source"], result["mapping"]) == (
-        "Groceries",
+        "Shopping",
         "user",
         chosen,
     )

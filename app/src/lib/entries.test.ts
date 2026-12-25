@@ -146,7 +146,7 @@ describe('settings', () => {
       token: 'abc',
       lastPaymentMethod: 'cod',
     })
-    expect(await getCategories()).toContain('Groceries')
+    expect(await getCategories()).toContain('Food')
   })
 })
 

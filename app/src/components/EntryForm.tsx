@@ -9,7 +9,7 @@ import { requestSync } from '../lib/sync'
 import type { PaymentMethod } from '../lib/types'
 import { toFormError, type FormError } from './errors'
 import { FieldError } from './FieldError'
-import { formatAmount } from './format'
+import { formatAmount, formatDay } from './format'
 import { PaymentChips } from './PaymentChips'
 
 export function EntryForm({ today, autoFocus }: { today: string; autoFocus: boolean }) {
@@ -72,11 +72,11 @@ export function EntryForm({ today, autoFocus }: { today: string; autoFocus: bool
   }
 
   return (
-    <form className="entry-form" onSubmit={submit} noValidate>
+    <form className="lid entry-form" onSubmit={submit} noValidate>
       <label htmlFor="entry-text" className="hero-label">
         What did you buy?
       </label>
-      <div className="entry-line">
+      <div className="entry-box">
         <input
           id="entry-text"
           ref={input}
@@ -106,6 +106,19 @@ export function EntryForm({ today, autoFocus }: { today: string; autoFocus: bool
         >
           Add
         </button>
+        <PaymentChips value={payment} onChange={setPicked} />
+        {/* The native field lies invisibly on top, so a tap still opens the phone's date picker. */}
+        <div className="date-field">
+          <span aria-hidden="true">{formatDay(date, today)}</span>
+          <input
+            type="date"
+            aria-label="Date"
+            value={date}
+            onChange={(e) =>
+              setChosen(e.target.value ? { date: e.target.value, on: localToday() } : null)
+            }
+          />
+        </div>
       </div>
       <p id="entry-preview" className={missing ? 'preview missing' : 'preview'}>
         {parsed ? (
@@ -127,19 +140,6 @@ export function EntryForm({ today, autoFocus }: { today: string; autoFocus: bool
       <FieldError error={error} field="item" />
       <FieldError error={error} field="amount" />
       <FieldError error={error} field={null} />
-      <div className="entry-options">
-        <PaymentChips value={payment} onChange={setPicked} />
-        <label className="date-field">
-          <span className="sr-only">Date</span>
-          <input
-            type="date"
-            value={date}
-            onChange={(e) =>
-              setChosen(e.target.value ? { date: e.target.value, on: localToday() } : null)
-            }
-          />
-        </label>
-      </div>
       <FieldError error={error} field="payment_method" />
       <FieldError error={error} field="occurred_on" />
     </form>

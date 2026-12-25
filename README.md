@@ -1,5 +1,7 @@
 # JACOB
 
+**J**ev **A**PI **C**ategorized **O**riented **B**ookkeeping.
+
 A single-user bookkeeping app for one iPhone. Type `chicken bento 90`; it is saved with a category.
 
 - The app is a local-first PWA on GitHub Pages. It works offline.

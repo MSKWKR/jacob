@@ -146,6 +146,9 @@ fresh `TS_AUTHKEY` in `.env` and disable key expiry again.
 3. Commit and push, so the app's built-in default (used before the first sync) is redeployed. With the server on a
    separate checkout, `git pull` there and restart.
 
+A new category gets a grey tile with its first letter. To give it an icon and a colour, add it to
+`app/src/components/categoryStyle.ts`.
+
 Renaming or removing a category does **not** change old entries: they keep the old name and it still shows in the
 summary. Change them one by one in the app if you want. Remembered item-to-category choices that point to a removed
 name are ignored, so those items are classified again. If you had chosen that category yourself, pick the new one

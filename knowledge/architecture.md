@@ -16,6 +16,14 @@ GitHub Pages serves only static files. Data goes from the phone to your server.
 - `components/`: the Entries, Summary and Settings tabs. They write only through `lib/`.
 - The last number in the typed text is the amount; the rest is the item.
 
+### Look
+
+The app is a lunchbox: a yellow lid holding each tab's main action, and compartments that share a thin wall. The
+Summary box (`Lunchbox.tsx`, `lib/treemap.ts`) sizes each category by its share of the month; the list below it has
+the exact figures. Colours, light and dark, are variables at the top of `styles.css`. Category colours and icons are
+in `categoryStyle.ts`: related categories share a hue, so an icon or a name always goes with the colour. The font
+(Gabarito) ships with the app and works offline; Chinese uses the phone's own font.
+
 ## Server (`server/`)
 
 | File | Role |

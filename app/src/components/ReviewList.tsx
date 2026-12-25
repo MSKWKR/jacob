@@ -3,6 +3,7 @@ import { setCategory } from '../lib/entries'
 import { requestSync } from '../lib/sync'
 import type { StoredEntry } from '../lib/types'
 import { CategorySelect } from './CategorySelect'
+import { CategoryTile } from './CategoryTile'
 import { toFormError } from './errors'
 import { formatAmount, formatDay } from './format'
 
@@ -31,11 +32,12 @@ function ReviewRow({
 
   return (
     <li className="review-row">
-      <div className="row-line">
+      <div className="entry-row">
+        <CategoryTile category={value || null} />
         <span className="item">{entry.item}</span>
         <span className="num">{formatAmount(entry.amount)}</span>
+        <span className="meta">{formatDay(entry.occurred_on, today)}</span>
       </div>
-      <p className="meta">{formatDay(entry.occurred_on, today)}</p>
       <div className="review-actions">
         <CategorySelect
           aria-label={`Category for ${entry.item}`}

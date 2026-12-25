@@ -99,6 +99,23 @@ def test_delimiters(delimiter):
     assert importer.read_table(text) == (["date", "item", "amount"], [(2, ["a", "b", "c"])])
 
 
+def test_summary_above_the_header_is_skipped():
+    text = (
+        "Export summary\nItem,Value\nExported at,2026-01-05\nExpense,2 bills\n\nBill details\n"
+        "Date,Category,Amount,Note\n2026-01-05 12:00:00,Food,90,bento\n2026-01-06,Food,35,tea\n"
+    )
+    headers, records = importer.read_table(text)
+    assert headers == ["Date", "Category", "Amount", "Note"]
+    assert [line for line, _ in records] == [8, 9]
+
+
+@pytest.mark.parametrize("day", ["2026-01-05", "05/01/2026"])
+def test_a_header_with_too_few_names_is_still_the_header(day):
+    headers, records = importer.read_table(f"date,item,amount\n{day},a,1,x\n{day},b,2,y\n")
+    assert headers == ["date", "item", "amount"]
+    assert len(records) == 2
+
+
 def test_line_numbers_follow_quoted_newlines():
     _, records = importer.read_table('date,item,amount\nd,"two\nlines",1\n\nd,x,2\n')
     assert [line for line, _ in records] == [2, 5]

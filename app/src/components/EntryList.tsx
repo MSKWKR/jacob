@@ -1,21 +1,21 @@
 import type { RecentEntries } from '../lib/queries'
 import type { StoredEntry } from '../lib/types'
+import { CategoryTile } from './CategoryTile'
 import { formatAmount, formatDay, PAYMENT_LABELS } from './format'
 
 function EntryRow({ entry, onOpen }: { entry: StoredEntry; onOpen: (e: StoredEntry) => void }) {
   return (
     <li>
       <button type="button" className="entry-row" onClick={() => onOpen(entry)}>
+        <CategoryTile category={entry.status === 'pending' ? null : entry.category} />
         <span className="item">{entry.item}</span>
         <span className="num">{formatAmount(entry.amount)}</span>
         <span className="meta">
-          {entry.status === 'pending' ? (
-            <span className="pending">Pending category</span>
-          ) : (
-            <span>{entry.category}</span>
-          )}
-          {entry.payment_method && <span> · {PAYMENT_LABELS[entry.payment_method]}</span>}
-          {entry.status === 'needs_review' && <span className="flag"> · Review</span>}
+          {entry.status === 'pending' ? 'Pending category' : entry.category}
+          {entry.status === 'needs_review' && <span className="flag"> Needs review</span>}
+        </span>
+        <span className="meta paid">
+          {entry.payment_method && PAYMENT_LABELS[entry.payment_method]}
         </span>
       </button>
     </li>

@@ -3,6 +3,12 @@ import type { PaymentMethod } from '../lib/types'
 const amounts = new Intl.NumberFormat('en', { maximumFractionDigits: 2 })
 export const formatAmount = (value: number) => amounts.format(value)
 
+/** A part of a whole as a whole percentage; anything above zero never reads as 0%. */
+export function formatShare(share: number): string {
+  const percent = Math.round(share * 100)
+  return percent === 0 ? '<1%' : `${percent}%`
+}
+
 export const PAYMENT_LABELS: Record<PaymentMethod, string> = {
   cash: 'Cash',
   card: 'Card',

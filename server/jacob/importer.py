@@ -153,13 +153,32 @@ def _records(text: str, delimiter: str) -> list[tuple[int, list[str]]]:
     return records
 
 
+def _holds_date(cells: list[str]) -> bool:
+    return any(parse_date(cell, []) or _DAY_MONTH.match(cell.strip()) for cell in cells)
+
+
+def _skip_summary(records: list[tuple[int, list[str]]]) -> list[tuple[int, list[str]]]:
+    """Drop the lines some apps write above the header (ledger name, totals).
+
+    They are narrower than the table, whose width is the largest that two lines share. If the first
+    line that wide already holds a date it is data, so the narrow first line is a header with too
+    few names, and nothing is dropped.
+    """
+    counts = Counter(len(cells) for _, cells in records)
+    width = max((cells for cells, lines in counts.items() if lines > 1), default=0)
+    if not records or len(records[0][1]) >= width:
+        return records
+    start = next(i for i, (_, cells) in enumerate(records) if len(cells) >= width)
+    return records if _holds_date(records[start][1]) else records[start:]
+
+
 def read_table(text: str) -> Table:
     """Pick the delimiter that splits the header best, then the following rows most evenly."""
     best = None
     failure = None
     for delimiter in _DELIMITERS:
         try:
-            records = _records(text, delimiter)
+            records = _skip_summary(_records(text, delimiter))
         except ImportFailure as exc:
             failure = failure or exc
             continue
@@ -430,20 +449,24 @@ def parse_rows(table: Table, config: ImportConfig, names: list[str]) -> Parsed:
 # --- category proposals ---------------------------------------------------------------------
 
 _HINTS = {
-    "Food": ("餐", "飲", "食", "早", "午", "晚", "咖啡", "food", "meal", "dining", "drink"),
+    "Food": ("餐", "飲", "食", "早", "午", "晚", "咖啡", "超市", "生鮮", "買菜", "food", "meal")
+    + ("dining", "drink", "grocer", "supermarket"),
     "Groceries": ("超市", "食材", "生鮮", "買菜", "grocer", "supermarket"),
-    "Transportation": ("交通", "車", "油", "捷運", "transport", "commute", "fuel", "taxi"),
+    "Transportation": ("交通", "車", "油", "捷運", "旅", "機票", "transport", "commute", "fuel")
+    + ("taxi", "travel", "trip", "flight"),
+    "Clothes": ("服", "衣", "鞋", "cloth", "apparel", "shoe"),
+    "Electronics": ("電腦", "3c", "數位", "手機", "computer", "electronic", "gadget"),
     "Housing": ("房", "租", "居住", "住宅", "rent", "hous", "home"),
     "Utilities": ("水電", "電費", "電信", "瓦斯", "網路", "帳單", "util", "bill", "phone"),
-    "Health": ("醫", "藥", "健", "health", "medic", "pharm"),
-    "Shopping": ("購", "服", "衣", "日用", "3c", "禮", "shop", "cloth", "gift"),
+    "Health": ("醫", "藥", "健", "美容", "health", "medic", "pharm", "beauty"),
+    "Shopping": ("購", "服", "衣", "日用", "3c", "禮", "shop", "cloth", "gift", "daily"),
     "Entertainment": ("娛", "樂", "電影", "遊戲", "entertain", "movie", "game", "fun"),
     "Education": ("教育", "學", "書", "課", "educat", "book", "course"),
     "Travel": ("旅", "機票", "travel", "trip", "hotel", "flight"),
 }
 # Specific words first: "食材" must not be taken by the "食" of Food.
 _HINT_ORDER = ("Groceries", "Travel", "Utilities", "Education", "Health", "Entertainment")
-_HINT_ORDER += ("Transportation", "Food", "Housing", "Shopping")
+_HINT_ORDER += ("Clothes", "Electronics", "Transportation", "Food", "Housing", "Shopping")
 
 
 def guess_category(old: str, names: list[str]) -> str | None:

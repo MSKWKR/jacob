@@ -47,8 +47,8 @@ export default defineConfig({
         id: base,
         start_url: base,
         scope: base,
-        theme_color: '#F4F5F0',
-        background_color: '#F4F5F0',
+        theme_color: '#FFC42E',
+        background_color: '#FFFFFF',
         icons: [
           { src: 'icon-180.png', sizes: '180x180', type: 'image/png' },
           { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
@@ -61,7 +61,7 @@ export default defineConfig({
           },
         ],
       },
-      workbox: { globPatterns: ['**/*.{js,css,html,png,webmanifest}'] },
+      workbox: { globPatterns: ['**/*.{js,css,html,png,woff2,webmanifest}'] },
     }),
   ],
   server: {
