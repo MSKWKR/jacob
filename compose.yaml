@@ -38,7 +38,6 @@ services:
     environment:
       TZ: ${TZ:-Asia/Taipei}
       JACOB_TOKEN: ${JACOB_TOKEN:?set JACOB_TOKEN in .env}
-      JACOB_ALLOWED_ORIGIN: ${JACOB_ALLOWED_ORIGIN:?set JACOB_ALLOWED_ORIGIN in .env}
       JACOB_OPENROUTER_API_KEY: ${JACOB_OPENROUTER_API_KEY:-}
       # Empty values are ignored by the server, which then uses its defaults.
       JACOB_MODEL: ${JACOB_MODEL:-}

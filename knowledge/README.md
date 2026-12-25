@@ -16,6 +16,5 @@ Nothing below has been tried. Treat it as likely, not proven.
 - Real Jev calls, and accuracy on Chinese item names. All tests use a fake or mocked Jev.
 - Tailscale login, HTTPS certificate and `tailscale serve` with `compose.yaml`.
 - A real iPhone: install, offline start, storage persistence, share sheet export.
-- A GitHub Actions run, the Pages deployment and the GHCR publish.
 - Your real CSV. The importer is tested on synthetic files only.
 - TrueNAS SCALE as the host.

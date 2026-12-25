@@ -4,9 +4,9 @@
 
 A single-user bookkeeping app for one iPhone. Type `chicken bento 90`; it is saved with a category.
 
-- The app is a local-first PWA on GitHub Pages. It works offline.
-- The server (FastAPI + SQLite) runs at home behind Tailscale. It is the second copy of your data and the only
-  place that holds the OpenRouter key.
+- The app is a local-first PWA. It works offline.
+- The server (FastAPI + SQLite) runs at home behind Tailscale and also serves the app, so nothing is public. It is
+  the second copy of your data and the only place that holds the OpenRouter key.
 - Categories come from your earlier choices, or from the Jev decision model.
 
 **To run it, follow [knowledge/setup.md](knowledge/setup.md).** Other docs: [knowledge/](knowledge/README.md).
@@ -36,7 +36,7 @@ uv run ruff format --check .
 uv run pip-audit
 
 # run it on http://localhost:8000
-export JACOB_TOKEN=$(openssl rand -hex 32) JACOB_ALLOWED_ORIGIN=http://localhost:5173
+export JACOB_TOKEN=$(openssl rand -hex 32)
 echo "$JACOB_TOKEN"
 uv run uvicorn --factory jacob.main:create_app
 ```
@@ -44,7 +44,7 @@ uv run uvicorn --factory jacob.main:create_app
 ```sh
 # app, from app/
 npm ci
-npm run dev          # http://localhost:5173
+npm run dev          # http://localhost:5173, passes /api on to the server above
 npm run lint
 npm test
 npm run build        # then: npm run preview

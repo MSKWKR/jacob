@@ -12,10 +12,7 @@ beforeEach(async () => {
   await resetDb()
   server = new FakeServer()
   vi.stubGlobal('fetch', vi.fn(server.fetch))
-  await saveSettings({
-    serverUrl: 'https://host.example',
-    token: 'test-token',
-  })
+  await saveSettings({ token: 'test-token' })
 })
 
 afterEach(() => {
@@ -207,7 +204,6 @@ describe('sync', () => {
     other.put(remote())
     other.put(remote())
     vi.stubGlobal('fetch', vi.fn(other.fetch))
-    await saveSettings({ serverUrl: 'https://other.example' })
 
     expect((await syncNow()).status).toBe('ok')
 
@@ -289,10 +285,7 @@ describe('sync', () => {
     await syncNow()
 
     await resetDb()
-    await saveSettings({
-      serverUrl: 'https://host.example',
-      token: 'test-token',
-    })
+    await saveSettings({ token: 'test-token' })
     server.syncs = []
     await syncNow()
 

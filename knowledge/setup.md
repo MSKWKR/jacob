@@ -35,11 +35,10 @@ The certificate publishes the machine name and tailnet name in public Certificat
 
 Do this before anything on the phone. In this order:
 
-1. Create a **public**, empty repository. A fork will not deploy.
-2. Repository Settings > Pages > Source: **GitHub Actions**. Do this before the first push.
-3. Settings > Advanced Security: enable **Dependabot alerts**, **secret scanning** and **push protection**.
+1. Create a **public**, empty repository. A fork will not publish.
+2. Settings > Advanced Security: enable **Dependabot alerts**, **secret scanning** and **push protection**.
    Leave CodeQL **default setup off**: it conflicts with the CodeQL job in the workflow.
-4. From your copy of the code:
+3. From your copy of the code:
 
    ```sh
    git status                 # .env and handoff.md must NOT be listed
@@ -50,12 +49,11 @@ Do this before anything on the phone. In this order:
    git push -u origin main
    ```
 
-5. Wait for the `CI` workflow on the Actions tab. If the deploy job failed because Pages was not enabled yet,
-   enable it and choose "Re-run failed jobs".
-6. Settings > Branches (or Rules): protect `main` and require the status check **`CI gate`**. It is selectable
+4. Wait for the `CI` workflow on the Actions tab.
+5. Settings > Branches (or Rules): protect `main` and require the status check **`CI gate`**. It is selectable
    once it has run. After this, change `main` through pull requests.
 
-**Check:** `CI gate` is green and `https://<user>.github.io/<repo>/` shows the app.
+**Check:** `CI gate` is green and the last job published an image.
 
 ## 4. Server
 
@@ -76,7 +74,6 @@ Edit `.env`:
 | Variable | Value |
 |---|---|
 | `JACOB_TOKEN` | the string from `openssl` |
-| `JACOB_ALLOWED_ORIGIN` | `https://<user>.github.io`: lowercase, **no path, no trailing slash** |
 | `TS_AUTHKEY` | the key from step 2. Keep it in the file: it must not be empty, though only the first login uses it |
 | `JACOB_OPENROUTER_API_KEY` | the key from step 1 |
 | `JACOB_DATA_DIR` | database directory; the default `./data/db` is fine |
@@ -151,7 +148,7 @@ node. Then do 4.4. Scripts in later steps need a shell in the `jacob` or `backup
 
 1. Install the Tailscale app, sign in to the same tailnet, switch it on.
 2. In Safari, open `https://jacob.<tailnet>.ts.net/health`. It must show `{"status":"ok"}`.
-3. In Safari, open `https://<user>.github.io/<repo>/`, then Share > **Add to Home Screen**.
+3. In Safari, open `https://jacob.<tailnet>.ts.net/`, then Share > **Add to Home Screen**.
 4. From now on, use only the home screen icon. A Safari tab has separate storage.
    **Deleting the icon deletes the data on the phone.**
 
@@ -159,14 +156,13 @@ node. Then do 4.4. Scripts in later steps need a shell in the `jacob` or `backup
 
 ## 6. In-app settings
 
-In the app, Settings tab: enter the server URL `https://jacob.<tailnet>.ts.net` and the token, then
-**Save and test**.
+In the app, Settings tab: enter the token, then **Save and test**.
 
 | Message | Cause |
 |---|---|
 | OK. Connected and synced. | Done |
 | Wrong token. | Token differs from `JACOB_TOKEN` |
-| Server unreachable. | Tailscale off, wrong URL, server down, **or wrong `JACOB_ALLOWED_ORIGIN`** (browsers hide CORS refusals) |
+| Server unreachable. | Tailscale off, or server down |
 
 After changing `.env`, run `docker compose up -d`.
 

@@ -16,25 +16,24 @@ The repository is public: it must hold no secrets, hostnames or real data.
 ## Controls
 
 - No published ports. The server is reachable only through `tailscale serve` (Funnel is off) on your tailnet.
-- Every endpoint except `/health` needs the bearer token (constant-time comparison, checked before the body is
-  read). Requests with a different `Origin` get 403; CORS allows only your origin. A client that sends no `Origin`
-  (curl) needs only the token.
+- Everything under `/api/` needs the bearer token (constant-time comparison, checked before the body is read).
+  `/health` and the app's own files do not; they hold no data. Requests from another origin get 403 and there are no
+  CORS headers. A client that sends no `Origin` (curl) needs only the token.
 - Bodies over 5 MB are refused; input is validated; no API docs routes; logs hold no tokens or item text, and
   access logs drop query strings.
 - `jacob` and `backup` run as uid 10001, read-only, without capabilities. `backup` has no network and no secrets.
   The `tailscale` container runs the official image's default user, with all capabilities dropped.
-- The built app has a Content Security Policy that allows only its own scripts. It can connect to any HTTPS host.
+- The built app has a Content Security Policy that allows only its own scripts and connections
+  to its own server.
 - CI: actions pinned by commit, gitleaks, CodeQL, dependency audits, Trivy on the server image.
 
 ## Risks you should know
 
-**The `*.github.io` origin is shared.** All Pages sites of your account have the origin
-`https://<user>.github.io`, so any of them can read JACOB's IndexedDB, including the token. Publish nothing else
-there that you do not trust fully, or give JACOB a custom domain. A domain change is a new origin: export or sync
-first, then change `JACOB_ALLOWED_ORIGIN`, reinstall the icon and re-enter the settings.
+**The address is part of the data.** The phone ties its copy to the app's address. Before changing `TS_HOSTNAME` or
+the tailnet name, sync or export; then add the icon again from the new address and enter the token.
 
-**Your GitHub account controls the app.** Whoever can push to `main`, or change Pages, can ship code that reads
-your data and token. Use a passkey or 2FA, and keep branch protection on.
+**Your GitHub account controls the app.** Whoever can push to `main` can publish an image that reads your
+data and token, if you install it. Use a passkey or 2FA, and keep branch protection on.
 
 **Certificate Transparency.** The Tailscale certificate publishes the machine name and tailnet name in public
 logs. Do not put anything personal in `TS_HOSTNAME`.

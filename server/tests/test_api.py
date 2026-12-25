@@ -13,7 +13,8 @@ PROTECTED = [
     ("POST", "/api/v1/sync"),
     ("POST", "/api/v1/classify"),
     ("GET", "/api/v1/summary?month=2026-01"),
-    ("GET", "/nothing-here"),
+    ("GET", "/api/nothing-here"),
+    ("POST", "/nothing-here"),
 ]
 
 
@@ -50,38 +51,20 @@ def test_rejection_happens_before_the_body_is_read(client):
     assert response.status_code == 401
 
 
-def test_wrong_origin_is_403(client):
-    for origin in ("https://evil.example", "null", ORIGIN + "/"):
+def test_only_the_same_origin_may_call(client):
+    for origin in ("https://evil.example", "null", "", ORIGIN + "/", ORIGIN + ".evil.example"):
         response = client.post("/api/v1/sync", json=body(), headers={"Origin": origin})
-        assert response.status_code == 403
-        assert "access-control-allow-origin" not in response.headers
-
-
-def test_allowed_origin_gets_cors_headers_even_on_errors(client):
-    ok = client.post("/api/v1/sync", json=body(), headers={"Origin": ORIGIN})
-    denied = client.post(
-        "/api/v1/sync", json=body(), headers={"Origin": ORIGIN, "Authorization": "Bearer no"}
-    )
-    assert (ok.status_code, denied.status_code) == (200, 401)
-    for response in (ok, denied):
-        assert response.headers["access-control-allow-origin"] == ORIGIN
-        assert "access-control-allow-credentials" not in response.headers
-
-
-def test_preflight(client):
-    del client.headers["Authorization"]
-    headers = {
-        "Origin": ORIGIN,
-        "Access-Control-Request-Method": "POST",
-        "Access-Control-Request-Headers": "authorization,content-type",
-    }
-    response = client.options("/api/v1/sync", headers=headers)
+        assert response.status_code == 403, origin
+    response = client.post("/api/v1/sync", json=body(), headers={"Origin": ORIGIN})
     assert response.status_code == 200
-    assert response.headers["access-control-allow-origin"] == ORIGIN
-    assert response.headers["access-control-allow-methods"] == "GET, POST"
-    refused = client.options("/api/v1/sync", headers={**headers, "Origin": "https://evil.example"})
-    assert "access-control-allow-origin" not in refused.headers
-    assert refused.status_code == 400
+    assert not [name for name in response.headers if name.startswith("access-control-")]
+
+
+def test_a_preflight_from_another_site_is_refused(client):
+    headers = {"Origin": "https://evil.example", "Access-Control-Request-Method": "POST"}
+    response = client.options("/api/v1/sync", headers=headers)
+    assert response.status_code == 403
+    assert not [name for name in response.headers if name.startswith("access-control-")]
 
 
 @pytest.mark.parametrize("chunked", [False, True])
@@ -219,7 +202,6 @@ def test_internal_errors_reveal_nothing_and_are_logged_without_values(client, se
         )
     assert response.status_code == 500
     assert response.json() == {"detail": "Internal server error"}
-    assert response.headers["access-control-allow-origin"] == ORIGIN
     assert "request failed: OperationalError" in caplog.text
     assert "private words" not in caplog.text
     assert TOKEN not in caplog.text

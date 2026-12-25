@@ -6,11 +6,11 @@ from fastapi.testclient import TestClient
 
 from jacob.config import ConfigError, Settings, StorageSettings, load_categories
 from jacob.main import create_app
-from tests.conftest import ORIGIN, REPO, TOKEN
+from tests.conftest import REPO, TOKEN
 
 
 def environment(monkeypatch, tmp_path, **values):
-    values = {"TOKEN": TOKEN, "ALLOWED_ORIGIN": ORIGIN, "DB_PATH": str(tmp_path / "j.db")} | values
+    values = {"TOKEN": TOKEN, "DB_PATH": str(tmp_path / "j.db")} | values
     for name, value in values.items():
         if value is not None:
             monkeypatch.setenv(f"JACOB_{name}", value)
@@ -35,12 +35,7 @@ def test_app_starts_from_environment_with_defaults(monkeypatch, tmp_path):
         ("TOKEN", "short-secret"),
         ("TOKEN", None),
         ("TOKEN", ""),
-        ("ALLOWED_ORIGIN", None),
-        ("ALLOWED_ORIGIN", "https://change-me.example"),
-        ("ALLOWED_ORIGIN", "https://app.example/"),
-        ("ALLOWED_ORIGIN", "https://app.example/JACOB"),
-        ("ALLOWED_ORIGIN", "app.example"),
-        ("ALLOWED_ORIGIN", "*"),
+        ("APP_DIR", "/nowhere/at/all"),
         ("CONFIDENCE_THRESHOLD", "7"),
     ],
 )

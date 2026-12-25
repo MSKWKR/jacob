@@ -245,11 +245,11 @@ async function classifyPending(settings: Settings): Promise<void> {
 async function runOnce(): Promise<void> {
   try {
     const settings = await getSettings()
-    if (!settings.serverUrl || !settings.token) {
+    if (!settings.token) {
       setState({
         status: 'error',
         error: 'not_configured',
-        message: 'Add the server address and token in Settings.',
+        message: 'Add the token in Settings.',
       })
       return
     }

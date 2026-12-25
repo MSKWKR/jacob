@@ -1,12 +1,10 @@
 import json
-import re
 from pathlib import Path
 
 from pydantic import BaseModel, Field, SecretStr, TypeAdapter, ValidationError, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _DEFAULT_CATEGORIES = Path(__file__).resolve().parents[2] / "config" / "categories.json"
-_ORIGIN = re.compile(r"https?://(\[[0-9a-f:]+\]|[a-z0-9.-]+)(:[0-9]{1,5})?")
 _PLACEHOLDER = "change-me"
 
 
@@ -31,7 +29,8 @@ class StorageSettings(BaseSettings):
 
 class Settings(StorageSettings):
     token: SecretStr
-    allowed_origin: str
+    # Directory of the built app; without it the server answers the API only.
+    app_dir: Path | None = None
     openrouter_api_key: SecretStr = SecretStr("")
     model: str = "typesafe/jev-1.14"
     decisions_url: str = "https://openrouter.ai/api/v1/decisions"
@@ -49,14 +48,11 @@ class Settings(StorageSettings):
             raise ValueError("must be at least 32 characters")
         return value
 
-    @field_validator("allowed_origin")
+    @field_validator("app_dir")
     @classmethod
-    def _check_origin(cls, value: str) -> str:
-        if _PLACEHOLDER in value.lower() or not _ORIGIN.fullmatch(value):
-            raise ValueError(
-                "must be an exact origin such as https://name.example, in lowercase, "
-                "without a path or trailing slash"
-            )
+    def _check_app(cls, value: Path | None) -> Path | None:
+        if value is not None and not (value / "index.html").is_file():
+            raise ValueError("does not contain the built app (no index.html)")
         return value
 
 

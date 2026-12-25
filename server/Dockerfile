@@ -10,6 +10,15 @@ WORKDIR /app
 COPY server/pyproject.toml server/uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project
 
+FROM node:26.15.1-alpine3.25@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS app
+WORKDIR /src/app
+COPY app/package.json app/package-lock.json ./
+RUN npm ci --ignore-scripts --no-audit --no-fund
+COPY config/categories.json /src/config/categories.json
+COPY app ./
+# CI type-checks; its test files are not in the image.
+RUN npx vite build
+
 FROM base
 # Upgrade: the pinned base can lag behind Alpine's security fixes.
 # tzdata: JACOB_BACKUP_HOUR is local time, chosen with TZ.
@@ -24,12 +33,14 @@ ENV PATH=/app/.venv/bin:$PATH \
     PYTHONUNBUFFERED=1 \
     JACOB_DB_PATH=/data/jacob.db \
     JACOB_BACKUP_DIR=/backups \
-    JACOB_CATEGORIES_FILE=/config/categories.json
+    JACOB_CATEGORIES_FILE=/config/categories.json \
+    JACOB_APP_DIR=/srv/app
 WORKDIR /app
 COPY --from=build /app/.venv ./.venv
 COPY server/jacob ./jacob
 COPY server/import_csv.py server/backup.py server/accuracy.py ./
 COPY config/categories.json /config/categories.json
+COPY --from=app /src/app/dist /srv/app
 
 # The access log keeps the path only: no query string (uvicorn never logs headers).
 COPY <<PY ./logfilter.py
