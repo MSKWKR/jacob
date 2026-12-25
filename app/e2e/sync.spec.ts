@@ -118,7 +118,7 @@ test('a fresh phone gets everything back from the server', async ({ page, browse
   const fresh = await browser.newContext()
   const phone = await fresh.newPage()
   await openApp(phone)
-  await expect(phone.getByText(/Nothing here yet/)).toBeVisible()
+  await expect(phone.getByRole('heading', { name: 'Set up this device' })).toBeVisible()
   await connect(phone, server)
 
   await expect(row(phone, /chicken bento 90 Food/)).toBeVisible()
@@ -190,9 +190,34 @@ test('entries stay pending while the server is down, then get classified', async
     .toEqual([{ item: 'chicken bento', category: 'Food', status: 'ok' }])
 })
 
-test('says so when the token is wrong', async ({ page }) => {
+test('says so when the device code is wrong', async ({ page }) => {
   await saveAndTest(page, 'x'.repeat(64))
 
-  await expect(page.getByText(/^Wrong token\./)).toBeVisible()
-  await expect(page.getByRole('banner').getByRole('status')).toHaveText('Not synced: wrong token')
+  await expect(page.getByRole('alert')).toHaveText('The server rejected the device code.')
+  await expect(page.getByRole('tablist')).toHaveCount(0)
+})
+
+test('refuses to send local entries to another ledger when changing the device code', async ({ page, browser, server }) => {
+  await connect(page, server)
+  await add(page, 'chicken bento 90')
+  await goTo(page, 'Settings')
+  await page.getByLabel('Device code').fill(server.otherToken)
+  await page.getByRole('button', { name: 'Update code' }).click()
+  await expect(page.getByRole('alert')).toHaveText('This device code belongs to another ledger.')
+
+  const other = await browser.newContext({ locale: 'zh-TW' })
+  try {
+    const phone = await other.newPage()
+    await openApp(phone)
+    await phone.getByLabel('裝置代碼').fill(server.otherToken)
+    await phone.getByRole('button', { name: '連接' }).click()
+    await expect(phone.getByRole('tab', { name: '記帳' })).toBeVisible()
+    await expect(phone.getByText('chicken bento')).toHaveCount(0)
+    await phone.getByRole('textbox', { name: '買了什麼？' }).fill('雞腿便當９０元')
+    await phone.getByRole('button', { name: '新增' }).click()
+    await expect(phone.getByRole('region', { name: '近期支出' })).toContainText('飲食')
+    await expect.poll(() => server.entries('item')).toEqual([{ item: 'chicken bento' }])
+  } finally {
+    await other.close()
+  }
 })

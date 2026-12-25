@@ -5,10 +5,10 @@ import { VitePWA } from 'vite-plugin-pwa'
 import { defineConfig } from 'vitest/config'
 
 /** Build only: the dev server needs inline scripts and a websocket that this policy would block. */
-function csp(): Plugin {
+function csp(demo: boolean): Plugin {
   const policy = [
     "default-src 'self'",
-    "connect-src 'self'",
+    demo ? "connect-src 'none'" : "connect-src 'self'",
     "img-src 'self' data: blob:",
     "style-src 'self' 'unsafe-inline'",
     "object-src 'none'",
@@ -28,21 +28,22 @@ function csp(): Plugin {
   }
 }
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
+  base: mode === 'demo' ? './' : '/',
   plugins: [
     react(),
-    csp(),
+    csp(mode === 'demo'),
     VitePWA({
       registerType: 'prompt',
       manifest: {
-        name: 'JACOB',
-        short_name: 'JACOB',
+        name: mode === 'demo' ? 'JACOB 測試版' : 'JACOB',
+        short_name: mode === 'demo' ? 'JACOB 測試版' : 'JACOB',
         description: 'Personal bookkeeping',
         display: 'standalone',
         orientation: 'portrait',
-        id: '/',
-        start_url: '/',
-        scope: '/',
+        id: './',
+        start_url: './',
+        scope: './',
         theme_color: '#FFC42E',
         background_color: '#FFFFFF',
         icons: [
@@ -76,4 +77,4 @@ export default defineConfig({
     setupFiles: ['fake-indexeddb/auto'],
     env: { TZ: 'Asia/Taipei' },
   },
-})
+}))

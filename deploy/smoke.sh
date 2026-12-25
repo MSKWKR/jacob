@@ -31,8 +31,12 @@ cleanup() {
   fi
   docker rm -f "$project-placeholder" >/dev/null 2>&1 || true
   compose down -v --remove-orphans --timeout 10 >/dev/null 2>&1 || true
+  # Ledger and backup subdirectories are owned by the container user.
+  if [[ -d $tmp/data && -d $tmp/backups ]]; then
+    docker run --rm --network none -v "$tmp/data:/data" -v "$tmp/backups:/backups" "$image" \
+      sh -c 'rm -rf /data/ledgers /backups/personal /backups/other' >/dev/null 2>&1 || true
+  fi
   [[ $keep_image ]] || docker image rm "$image" >/dev/null 2>&1 || true
-  # The data directories are world-writable and flat, so uid 10001's files can be removed.
   rm -rf "$tmp"
   exit "$status"
 }
@@ -50,10 +54,11 @@ fail() {
 }
 
 token=$(openssl rand -hex 32)
+other_token=$(openssl rand -hex 32)
 mkdir "$tmp/data" "$tmp/backups"
 chmod 0777 "$tmp/data" "$tmp/backups"
 cat >"$tmp/env" <<ENV
-JACOB_TOKEN=$token
+JACOB_LEDGERS='{"personal":["$token"],"other":["$other_token"]}'
 TS_AUTHKEY=unused-the-tailscale-service-is-not-started
 JACOB_DATA_DIR=$tmp/data
 JACOB_BACKUP_HOST_DIR=$tmp/backups
@@ -69,12 +74,11 @@ say "build the image"
 compose build jacob
 
 say "placeholder token refuses to start"
-placeholder=$(sed -n 's/^JACOB_TOKEN=//p' "$root/.env.example")
 code=0
 output=$(timeout 60 docker run --name "$project-placeholder" --network none \
-  -e JACOB_TOKEN="$placeholder" "$image" 2>&1) || code=$?
+  -e 'JACOB_LEDGERS={"personal":["FILL_IN"]}' "$image" 2>&1) || code=$?
 ((code != 0 && code != 124)) || fail "server started with the placeholder token (exit $code)"
-grep -q "JACOB_TOKEN" <<<"$output" || fail "no JACOB_TOKEN message: $output"
+grep -q "JACOB_LEDGERS" <<<"$output" || fail "no JACOB_LEDGERS message: $output"
 
 base=""
 start() {
@@ -89,7 +93,8 @@ status_of() {
 # sync ENTRIES_JSON: push the rows and pull everything.
 sync() {
   curl -fsS --max-time 10 "$base/api/v1/sync" \
-    -H "Authorization: Bearer $token" -H "Origin: $base" -H "Content-Type: application/json" \
+    -H "Authorization: Bearer ${2:-$token}" -H "X-Jacob-Ledger: ${3:-personal}" \
+    -H "Origin: $base" -H "Content-Type: application/json" \
     -d "{\"since\":null,\"server_id\":null,\"changes\":{\"entries\":$1,\"item_mappings\":[]}}"
 }
 
@@ -115,6 +120,11 @@ say "health and authentication"
 [[ $(status_of -X POST "$base/api/v1/sync") == 401 ]] || fail "no token was not 401"
 [[ $(status_of -X POST -H "Authorization: Bearer wrong" "$base/api/v1/sync") == 401 ]] ||
   fail "wrong token was not 401"
+case $(status_of -X POST -H "Authorization: Bearer $token" -H 'X-Jacob-Ledger: personal' \
+  "$base/api/v1/photo") in
+  404|405) ;;
+  *) fail "obsolete photo endpoint still responds to uploads" ;;
+esac
 
 say "the app is served, and only to its own origin"
 page=$(curl -fsS --max-time 10 "$base/")
@@ -127,6 +137,9 @@ script=$(grep -o '/assets/[^"]*\.js' <<<"$page" | head -1)
 
 say "sync round trip survives recreation"
 server_id=$(sync "[$(entry 0 2026-01-31T08:00:00.000Z)]" | json 'd["server_id"]')
+[[ $(sync '[]' "$other_token" other | json 'len(d["changes"]["entries"])') == 0 ]] || fail "ledger leak"
+[[ $(status_of -X POST -H "Authorization: Bearer $other_token" -H "X-Jacob-Ledger: personal" "$base/api/v1/sync") == 403 ]] ||
+  fail "foreign ledger was not rejected"
 start --force-recreate jacob
 pulled=$(sync '[]')
 [[ $(json "$deleted_flags" <<<"$pulled") == "[0]" ]] || fail "entry lost: $pulled"
@@ -148,7 +161,7 @@ done
 say "backup container: no network, no secrets, local time"
 [[ $(docker inspect -f '{{.HostConfig.NetworkMode}}' "$(compose ps -q backup)") == none ]] ||
   fail "backup has a network"
-compose exec -T backup sh -ec '! env | grep -Eq "^(JACOB_TOKEN|JACOB_OPENROUTER|TS_)"' ||
+compose exec -T backup sh -ec '! env | grep -Eq "^(JACOB_LEDGERS|JACOB_OPENROUTER|TS_)"' ||
   fail "backup container has secrets"
 [[ $(compose exec -T backup python -c 'import time; print(time.strftime("%z"))') == +0800 ]] ||
   fail "TZ is not applied"
@@ -160,11 +173,11 @@ grep -q 'GET /health HTTP' <<<"$logs" || fail "no access log"
 ! grep -q 'do-not-log' <<<"$logs" || fail "query string was logged"
 
 say "backup run"
-output=$(compose exec -T backup python backup.py run)
+output=$(compose exec -T backup python backup.py run --ledger personal)
 backup_file=$(sed -n 's/^Backup written: //p' <<<"$output")
-[[ $backup_file == /backups/jacob-*.db && -f $tmp/backups/${backup_file##*/} ]] ||
+[[ $backup_file == /backups/personal/jacob-*.db && -f $tmp/backups/personal/${backup_file##*/} ]] ||
   fail "no backup: $output"
-[[ $(stat -c %a "$tmp/backups/${backup_file##*/}") == 640 ]] || fail "backup mode is not 640"
+[[ $(stat -c %a "$tmp/backups/personal/${backup_file##*/}") == 640 ]] || fail "backup mode is not 640"
 
 say "restore"
 sync "[$(entry 1 2026-01-31T09:00:00.000Z)]" >/dev/null
@@ -173,7 +186,7 @@ timeout 30 docker stop -t 20 "$backup_id" >/dev/null
 [[ $(docker inspect -f '{{.State.ExitCode}}' "$backup_id") == 0 ]] ||
   fail "backup did not exit cleanly on SIGTERM"
 compose stop jacob
-compose run --rm -T backup python backup.py restore "$backup_file" --yes
+compose run --rm -T backup python backup.py restore "$backup_file" --ledger personal --yes
 [[ -z $(compose ps -q --status running jacob) ]] || fail "restore started the server"
 start jacob backup
 pulled=$(sync '[]')
@@ -186,7 +199,7 @@ printf 'item,expected_category\nsmoke bento,Food\n' >"$tmp/accuracy.csv"
 : >"$tmp/import.toml"
 output=$(compose run --rm -T -v "$tmp/file.csv:/import/file.csv:ro" \
   -v "$tmp/import.toml:/import/import.toml:ro" \
-  jacob python import_csv.py /import/file.csv --config /import/import.toml)
+  jacob python import_csv.py /import/file.csv --ledger personal --config /import/import.toml)
 grep -q "Added: 1 entries" <<<"$output" || fail "import: $output"
 code=0
 output=$(compose run --rm -T -v "$tmp/accuracy.csv:/import/accuracy.csv:ro" \

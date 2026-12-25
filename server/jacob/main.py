@@ -29,13 +29,13 @@ def _prepare_database(settings: Settings) -> None:
         if not os.access(path.parent, os.W_OK):
             raise PermissionError
         with closing(db.connect(path)) as conn:
-            db.migrate(conn)
+            db.migrate(conn, settings.ledger)
             with db.transaction(conn):
                 conn.execute("UPDATE meta SET value = value WHERE key = 'rev'")
     except (OSError, sqlite3.Error) as exc:
         raise ConfigError(
             f"Cannot use the database at {path} ({type(exc).__name__}): check JACOB_DB_PATH and "
-            "that its directory and files are writable by the server user"
+            "that its directory and files are writable by the server user and belong to this ledger"
         ) from None
 
 
@@ -43,7 +43,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or load_settings()
     categories = load_categories(settings.categories_file)
     names = [category.name for category in categories]
-    _prepare_database(settings)
+    ledgers = {name: settings.for_ledger(name) for name in settings.ledgers}
+    for ledger in ledgers.values():
+        _prepare_database(ledger)
     if not settings.openrouter_api_key.get_secret_value():
         log.warning("JACOB_OPENROUTER_API_KEY is not set: classification is disabled")
 
@@ -54,7 +56,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             yield
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
-    app.add_middleware(Guard, token=settings.token.get_secret_value())
+    app.add_middleware(
+        Guard,
+        credentials=[
+            (token.get_secret_value().encode(), name)
+            for name, devices in settings.ledgers.items()
+            for token in devices
+        ],
+    )
 
     @app.exception_handler(RequestValidationError)
     async def invalid(request: Request, exc: RequestValidationError):
@@ -75,28 +84,42 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def health():
         try:
             # mode=rw so that a missing database is reported instead of silently created
-            uri = f"file:{quote(str(settings.db_path.resolve()))}?mode=rw"
-            with closing(sqlite3.connect(uri, uri=True, timeout=5.0)) as conn:
-                conn.execute("SELECT value FROM meta WHERE key = 'server_id'").fetchone()
+            for ledger in ledgers.values():
+                uri = f"file:{quote(str(ledger.db_path.resolve()))}?mode=rw"
+                with closing(sqlite3.connect(uri, uri=True, timeout=5.0)) as conn:
+                    db.check_ledger(conn, ledger.ledger)
         except sqlite3.Error as exc:
             log.error("health check failed: %s", type(exc).__name__)
             return JSONResponse({"status": "error"}, 503)
         return {"status": "ok"}
 
+    @app.post("/api/v1/session")
+    def session(request: Request):
+        return {"ledger": request.state.ledger}
+
     @app.post("/api/v1/sync")
-    def sync_route(body: SyncRequest) -> SyncResponse:
-        with closing(db.connect(settings.db_path)) as conn:
+    def sync_route(body: SyncRequest, request: Request) -> SyncResponse:
+        ledger = ledgers[request.state.ledger]
+        with closing(db.connect(ledger.db_path)) as conn:
+            db.check_ledger(conn, ledger.ledger)
             return sync.run_sync(conn, body, names)
 
     @app.post("/api/v1/classify")
     async def classify_route(body: ClassifyRequest, request: Request) -> ClassifyResponse:
         return await classify.classify(
-            body, client=request.app.state.http, settings=settings, categories=categories
+            body,
+            client=request.app.state.http,
+            settings=ledgers[request.state.ledger],
+            categories=categories,
         )
 
     @app.get("/api/v1/summary")
-    def summary_route(month: Annotated[str, Query(pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$")]):
-        with closing(db.connect(settings.db_path)) as conn:
+    def summary_route(
+        request: Request, month: Annotated[str, Query(pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$")]
+    ):
+        ledger = ledgers[request.state.ledger]
+        with closing(db.connect(ledger.db_path)) as conn:
+            db.check_ledger(conn, ledger.ledger)
             rows = conn.execute(
                 "SELECT * FROM entries WHERE deleted = 0 AND substr(occurred_on, 1, 7) = ?",
                 (month,),

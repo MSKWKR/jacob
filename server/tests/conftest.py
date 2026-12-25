@@ -10,9 +10,10 @@ from jacob.config import Settings
 from jacob.main import create_app
 
 REPO = Path(__file__).resolve().parents[2]
-TOKEN = "t" * 40
+TOKEN = "a" * 64
+LEDGER = "personal"
 ORIGIN = "http://testserver"
-AUTH = {"Authorization": f"Bearer {TOKEN}"}
+AUTH = {"Authorization": f"Bearer {TOKEN}", "X-Jacob-Ledger": LEDGER}
 DECISIONS_URL = "https://jev.test/api/v1/decisions"
 OLD = "2026-01-01T00:00:00.000Z"
 NEW = "2026-01-02T00:00:00.000Z"
@@ -30,7 +31,7 @@ def clean_environment(monkeypatch):
 def make_settings(tmp_path):
     def make(**overrides) -> Settings:
         values = {
-            "token": TOKEN,
+            "ledgers": {LEDGER: [TOKEN]},
             "openrouter_api_key": "sk-test-secret",
             "decisions_url": DECISIONS_URL,
             "db_path": tmp_path / "data" / "jacob.db",
@@ -43,7 +44,13 @@ def make_settings(tmp_path):
 
 @pytest.fixture
 def settings(make_settings):
-    return make_settings()
+    config = make_settings()
+    return config.model_copy(
+        update={
+            "ledger_dir": config.ledger_root,
+            "db_path": config.for_ledger(LEDGER).db_path,
+        }
+    )
 
 
 @pytest.fixture

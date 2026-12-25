@@ -162,6 +162,7 @@ def run_backup(settings: StorageSettings, now: datetime | None = None) -> Path:
             _copy(source, "rw", temp)
             with closing(_open(temp, "ro")) as conn:
                 _verify(conn)
+                db.check_ledger(conn, settings.ledger)
             temp.chmod(0o640)
             _fsync(temp)
             os.replace(temp, final)
@@ -221,6 +222,7 @@ def restore(settings: StorageSettings, source: Path) -> Path | None:
     try:
         with closing(_open(source, "ro")) as conn:
             _verify(conn)
+            db.check_ledger(conn, settings.ledger)
     except sqlite3.DatabaseError as exc:
         raise BackupError(f"{source} is not a usable database: {exc}") from None
 
@@ -234,7 +236,7 @@ def restore(settings: StorageSettings, source: Path) -> Path | None:
             _copy(source, "ro", staged)
             with closing(_open(staged, "rw")) as conn:
                 _verify(conn)
-                db.migrate(conn)
+                db.migrate(conn, settings.ledger)
                 conn.execute(
                     "UPDATE meta SET value = ? WHERE key = 'server_id'", (str(uuid.uuid4()),)
                 )
@@ -271,6 +273,31 @@ def is_due(directory: Path, now: datetime) -> bool:
 def _sleep_until(moment: float) -> None:
     while (remaining := moment - time.time()) > 0:
         time.sleep(min(remaining, _MAX_NAP_SECONDS))
+
+
+def ledger_targets(settings: StorageSettings) -> list[StorageSettings]:
+    return [settings.for_ledger(file.stem) for file in sorted(settings.ledger_root.glob("*.db"))]
+
+
+def loop_ledgers(settings: StorageSettings) -> None:
+    """Discover ledgers without access to device credentials, including new ledgers."""
+    while True:
+        now = datetime.now(UTC)
+        local = now.astimezone()
+        for target in ledger_targets(settings):
+            try:
+                times = [_taken_at(name) for name in _backup_names(target.backup_dir)]
+                latest = max((when for when in times if when is not None), default=None)
+                if (
+                    latest is None
+                    or now - latest > _STALE_AFTER
+                    or local.hour >= settings.backup_hour
+                    and latest.astimezone().date() < local.date()
+                ):
+                    log.info("backup written: %s", run_backup(target))
+            except (BackupError, sqlite3.Error, OSError):
+                log.exception("backup failed for ledger %s", target.ledger)
+        time.sleep(_MISSING_DB_RETRY_SECONDS)
 
 
 def loop(settings: StorageSettings) -> None:

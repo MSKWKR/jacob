@@ -245,7 +245,7 @@ async function classifyPending(settings: Settings): Promise<void> {
 async function runOnce(): Promise<void> {
   try {
     const settings = await getSettings()
-    if (!settings.token) {
+    if (!settings.token || !settings.ledger) {
       setState({
         status: 'error',
         error: 'not_configured',

@@ -22,6 +22,7 @@ async function freePort(): Promise<number> {
 /** The real API server with its own database and port, so a test can stop, restart or wipe it. */
 export class ApiServer {
   readonly token = randomBytes(32).toString('hex')
+  readonly otherToken = randomBytes(32).toString('hex')
   private child: ChildProcess | null = null
   private log = ''
 
@@ -55,9 +56,9 @@ export class ApiServer {
         env: {
           ...Object.fromEntries(inherited),
           NO_PROXY: '127.0.0.1,localhost',
-          JACOB_TOKEN: this.token,
+          JACOB_LEDGERS: JSON.stringify({ personal: [this.token], other: [this.otherToken] }),
           JACOB_APP_DIR: APP_DIR,
-          JACOB_DB_PATH: join(this.dir, 'jacob.db'),
+          JACOB_LEDGER_DIR: join(this.dir, 'ledgers'),
           JACOB_OPENROUTER_API_KEY: 'fake-key',
           JACOB_DECISIONS_URL: `http://127.0.0.1:${FAKE_JEV_PORT}/api/v1/decisions`,
         },
@@ -97,7 +98,7 @@ export class ApiServer {
   async replaceDatabase(): Promise<void> {
     await this.stop()
     for (const suffix of ['', '-wal', '-shm']) {
-      await rm(join(this.dir, `jacob.db${suffix}`), { force: true })
+      await rm(join(this.dir, 'ledgers', `personal.db${suffix}`), { force: true })
     }
     await this.start()
   }
@@ -110,7 +111,7 @@ export class ApiServer {
   private async request<T>(path: string, body?: unknown): Promise<T> {
     const response = await fetch(`${this.url}${path}`, {
       method: body === undefined ? 'GET' : 'POST',
-      headers: { Authorization: `Bearer ${this.token}`, 'Content-Type': 'application/json' },
+      headers: { Authorization: `Bearer ${this.token}`, 'X-Jacob-Ledger': 'personal', 'Content-Type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
     })
     if (!response.ok) throw new Error(`${path} answered ${response.status}`)

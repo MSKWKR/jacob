@@ -1,9 +1,10 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test } from './fixtures'
-import { add, deleteRow, goTo, openApp, openEntry, row, serviceWorkerReady } from './phone'
+import { add, connect, deleteRow, goTo, openApp, openEntry, row, serviceWorkerReady } from './phone'
 
-test('the app shell loads offline after the first load', async ({ page, context }) => {
+test('the app shell loads offline after pairing', async ({ page, context, server }) => {
   await openApp(page)
+  await connect(page, server)
   await serviceWorkerReady(page)
   await context.setOffline(true)
 
@@ -21,21 +22,24 @@ test('the app shell loads offline after the first load', async ({ page, context 
   expect(fromNetwork).toEqual([])
 })
 
-test('adds entries offline with no server, and keeps them', async ({ page, context }) => {
+test('adds entries offline after pairing, and keeps them', async ({ page, context, server }) => {
   await openApp(page)
+  await connect(page, server)
   await serviceWorkerReady(page)
   await context.setOffline(true)
 
   await add(page, 'chicken bento 90')
 
   await expect(row(page, /chicken bento 90 Pending category/)).toBeVisible()
-  await expect(page.getByRole('banner').getByRole('status')).toHaveText('On this phone only')
+  await expect(page.getByRole('banner').getByRole('status')).toHaveText('Not synced: server unreachable')
   await page.reload()
   await expect(row(page, /chicken bento 90 Pending category/)).toBeVisible()
 })
 
-test('exports JSON and imports it into a fresh phone', async ({ page, browser }, testInfo) => {
+test('exports JSON and imports it into a fresh phone', async ({ page, context, browser, server }, testInfo) => {
   await openApp(page)
+  await connect(page, server)
+  await context.setOffline(true)
   await add(page, 'chicken bento 90')
   await add(page, 'oolong tea 35')
   await add(page, 'typo 1')
@@ -60,6 +64,8 @@ test('exports JSON and imports it into a fresh phone', async ({ page, browser },
   const fresh = await browser.newContext()
   const phone = await fresh.newPage()
   await openApp(phone)
+  await connect(phone, server)
+  await fresh.setOffline(true)
   await goTo(phone, 'Settings')
   await phone.getByLabel('Import JSON').setInputFiles(file)
   await expect(phone.getByText('Imported 3 entries and 1 item mappings.')).toBeVisible()

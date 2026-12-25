@@ -1,6 +1,7 @@
+import { locale, t } from '../lib/locale'
 import type { PaymentMethod } from '../lib/types'
 
-const amounts = new Intl.NumberFormat('en', { maximumFractionDigits: 2 })
+const amounts = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 })
 export const formatAmount = (value: number) => amounts.format(value)
 
 /** A part of a whole as a whole percentage; anything above zero never reads as 0%. */
@@ -10,9 +11,9 @@ export function formatShare(share: number): string {
 }
 
 export const PAYMENT_LABELS: Record<PaymentMethod, string> = {
-  cash: 'Cash',
-  card: 'Card',
-  cod: 'COD',
+  cash: t('Cash', '現金'),
+  card: t('Card', '刷卡'),
+  cod: t('COD', '貨到付款'),
 }
 
 /** Local midnight; `new Date('YYYY-MM-DD')` would be UTC. */
@@ -30,16 +31,16 @@ export function shiftMonth(month: string, by: number): string {
 }
 
 export function formatMonth(month: string): string {
-  return new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric' }).format(toDate(month))
+  return new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' }).format(toDate(month))
 }
 
 export function formatDay(date: string, today: string): string {
-  if (date === today) return 'Today'
+  if (date === today) return t('Today', '今天')
   const day = toDate(date)
   const yesterday = toDate(today)
   yesterday.setDate(yesterday.getDate() - 1)
-  if (day.getTime() === yesterday.getTime()) return 'Yesterday'
-  return new Intl.DateTimeFormat('en', {
+  if (day.getTime() === yesterday.getTime()) return t('Yesterday', '昨天')
+  return new Intl.DateTimeFormat(locale, {
     weekday: 'short',
     day: 'numeric',
     month: 'short',
@@ -48,7 +49,7 @@ export function formatDay(date: string, today: string): string {
 }
 
 export function formatDateTime(timestamp: string): string {
-  return new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short' }).format(
+  return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(
     new Date(timestamp),
   )
 }

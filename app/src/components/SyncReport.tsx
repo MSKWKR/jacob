@@ -1,29 +1,24 @@
 import type { SyncState } from '../lib/sync'
+import { t } from '../lib/locale'
 import { useSyncStatus } from './useSyncStatus'
 
 function report(state: SyncState) {
   if (state.status === 'idle') return null
-  if (state.status === 'syncing') return <p>Syncing…</p>
-  if (state.status === 'ok') return <p>OK. Connected and synced.</p>
+  if (state.status === 'syncing') return <p>{t('Syncing…', '同步中…')}</p>
+  if (state.status === 'ok') return <p>{t('OK. Connected and synced.', '已連線並同步。')}</p>
   switch (state.error) {
     case 'not_configured':
-      return <p>No token yet. Entries are kept on this phone only.</p>
+      return <p>{t('Enter your device code to sync.', '請輸入裝置代碼以同步。')}</p>
     case 'unauthorized':
-      return <p>Wrong token. {state.message}</p>
+      return <p>{t('Invalid device code.', '裝置代碼無效。')}</p>
+    case 'wrong_ledger':
+      return <p>{t('This device code belongs to another ledger.', '此裝置代碼屬於其他帳本。')}</p>
     case 'unreachable':
-      return (
-        <>
-          <p>Server unreachable. Check that:</p>
-          <ul>
-            <li>Tailscale is on, on this phone.</li>
-            <li>The server is running.</li>
-          </ul>
-        </>
-      )
+      return <p>{t('Server unreachable. Check Tailscale and the server.', '無法連上伺服器。請檢查 Tailscale 和伺服器。')}</p>
     case 'forbidden_origin':
-      return <p>{state.message} Open the app at the address Tailscale shows for it.</p>
+      return <p>{t('Open JACOB at its Tailscale address.', '請從 JACOB 的 Tailscale 網址開啟。')}</p>
     default:
-      return <p>Sync failed. {state.message}</p>
+      return <p>{t('Sync failed.', '同步失敗。')}</p>
   }
 }
 

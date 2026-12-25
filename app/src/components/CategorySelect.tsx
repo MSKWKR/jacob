@@ -1,3 +1,4 @@
+import { categoryLabel, t } from '../lib/locale'
 import type { ComponentProps } from 'react'
 
 /** A current category that is no longer offered stays listed, so it is never changed silently. */
@@ -19,12 +20,12 @@ export function CategorySelect({
     <select {...rest} value={value} onChange={(e) => onPick(e.target.value)}>
       {value === '' && (
         <option value="" disabled>
-          Not set
+          {t('Not set', '未設定')}
         </option>
       )}
       {options.map((name) => (
-        <option key={name} value={name}>
-          {name}
+        <option key={categoryLabel(name)} value={categoryLabel(name)}>
+          {categoryLabel(name)}
         </option>
       ))}
     </select>

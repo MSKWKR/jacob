@@ -1,0 +1,102 @@
+# Install via YAML in TrueNAS Apps. App name: jacob.
+# Save a private copy as truenas.yaml before filling it in. Never commit that copy.
+# In the TrueNAS shell, run once:
+#   sudo install -d -m 700 -o 10001 -g 10001 /mnt/Family/apps/jacob/db /mnt/Family/apps/jacob/backups
+# Run openssl rand -hex 32 once per device and put the distinct codes below.
+
+x-app: &app
+  image: mskwkr/jacob:latest
+  restart: unless-stopped
+  user: "10001:10001"
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  mem_limit: 256m
+  cpus: 1.0
+  pids_limit: 100
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: "3" }
+
+x-data: &data
+  type: bind
+  source: /mnt/Family/apps/jacob/db
+  target: /data
+  bind: { create_host_path: false }
+
+services:
+  jacob:
+    <<: *app
+    environment:
+      TZ: Asia/Taipei
+      # Add one entry per person. Add another code to that person's list for each extra device.
+      # Use stable lowercase IDs. Never recycle an ID for another person.
+      JACOB_LEDGERS: '{"person-1":["FILL_IN"],"person-2":["FILL_IN"]}'
+      # Optional. Add an OpenRouter key to enable Jev categorization.
+      JACOB_OPENROUTER_API_KEY: ""
+      JACOB_CLASSIFY_DAILY_LIMIT: "50"
+    volumes:
+      - *data
+
+  backup:
+    <<: *app
+    command: ["python", "backup.py", "loop"]
+    network_mode: none
+    healthcheck: { disable: true }
+    environment:
+      TZ: Asia/Taipei
+      JACOB_BACKUP_HOUR: "3"
+    volumes:
+      - *data
+      - type: bind
+        source: /mnt/Family/apps/jacob/backups
+        target: /backups
+        bind: { create_host_path: false }
+
+  tailscale:
+    image: tailscale/tailscale:v1.106.6@sha256:b6f00ab1c0a8423591e587847c58ac21f64c043fc644a161a7f85791dbd94f45
+    restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    pids_limit: 200
+    environment:
+      TZ: Asia/Taipei
+      TS_AUTHKEY: "FILL_IN"
+      TS_HOSTNAME: jacob
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_SERVE_CONFIG: /serve/tailscale-serve.json
+      TS_USERSPACE: "true"
+      TS_AUTH_ONCE: "true"
+      TS_ENABLE_HEALTH_CHECK: "true"
+      TS_LOCAL_ADDR_PORT: 127.0.0.1:9002
+    configs:
+      - source: tailscale-serve
+        target: /serve/tailscale-serve.json
+    volumes:
+      - tailscale-state:/var/lib/tailscale
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9002/healthz"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
+    depends_on:
+      jacob: { condition: service_healthy }
+
+configs:
+  tailscale-serve:
+    content: |
+      {
+        "TCP": { "443": { "HTTPS": true } },
+        "Web": {
+          "$${TS_CERT_DOMAIN}:443": {
+            "Handlers": { "/": { "Proxy": "http://jacob:8787" } }
+          }
+        },
+        "AllowFunnel": { "$${TS_CERT_DOMAIN}:443": false }
+      }
+
+volumes:
+  tailscale-state:

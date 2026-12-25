@@ -2,14 +2,14 @@
 
 **J**ev **A**PI **C**ategorized **O**riented **B**ookkeeping.
 
-A single-user bookkeeping app for one iPhone. Type `chicken bento 90`; it is saved with a category.
+A bookkeeping app for a family, with a private ledger for each person. Type `雞腿便當９０元` to add an expense.
 
-- The app is a local-first PWA. It works offline.
+- The app supports 繁體中文 and English. Once paired, the PWA works offline.
 - The server (FastAPI + SQLite) runs at home behind Tailscale and also serves the app, so nothing is public. It is
-  the second copy of your data and the only place that holds the OpenRouter key.
+  the second copy of each ledger and the only place that holds the optional OpenRouter key.
 - Categories come from your earlier choices, or from the Jev decision model.
 
-**To run it, follow [knowledge/setup.md](knowledge/setup.md).** Other docs: [knowledge/](knowledge/README.md).
+Install on TrueNAS using the [YAML template](deploy/truenas.example.yaml) and [setup steps](knowledge/setup.md).
 
 ## Layout
 
@@ -36,8 +36,9 @@ uv run ruff format --check .
 uv run pip-audit
 
 # run it on http://localhost:8000
-export JACOB_TOKEN=$(openssl rand -hex 32)
-echo "$JACOB_TOKEN"
+code=$(openssl rand -hex 32)
+export JACOB_LEDGERS="{\"personal\":[\"$code\"]}"
+echo "$code"
 uv run uvicorn --factory jacob.main:create_app
 ```
 
@@ -48,6 +49,7 @@ npm run dev          # http://localhost:5173, passes /api on to the server above
 npm run lint
 npm test
 npm run build        # then: npm run preview
+npm run build:demo   # static Pages demo in app/test-results/demo
 npx playwright install chromium
 npm run e2e          # starts its own server and a fake Jev
 ```
@@ -58,3 +60,12 @@ bash deploy/smoke.sh                               # builds and exercises the im
 python3 -I .github/scripts/check_pins.py           # actions pinned to commits
 python3 -B .github/scripts/test_check_sarif.py
 ```
+
+## GitHub Pages demo
+
+Try [JACOB Demo](https://mskwkr.github.io/jacob-demo/). The site publishes from `main` in the
+[demo repository](https://github.com/MSKWKR/jacob-demo).
+
+Publish the contents of `app/test-results/demo/` or the CI `pages-demo` artifact to the demo repository.
+Include an empty `.nojekyll` file if publishing a local build from a branch. The demo opens with sample expenses,
+stores changes in the demo browser only, and uses an in-browser API stand-in. The production image is served by TrueNAS.

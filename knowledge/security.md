@@ -1,53 +1,19 @@
 # Security
 
-One user. What is protected: your spending history, the server token and the OpenRouter key.
+Each person has a private ledger and each device has its own code. The TrueNAS administrator is trusted with the database, backups and runtime configuration. The production UI and API are served on the private Tailscale address, with Funnel off and no host ports published.
 
-## Where secrets and data are
+## Production data
 
-| Thing | Where |
-|---|---|
-| OpenRouter key, Tailscale auth key | `.env` on the server |
-| Server token | `.env` on the server; IndexedDB on the phone, unencrypted |
-| Entries | IndexedDB on the phone; SQLite and backups on the server, unencrypted; any export you save |
+- A device code resolves to one ledger. Each authenticated data request also carries the ledger the phone was paired with. The server rejects a mismatch before reading the request body. It opens only the authenticated ledger's database.
+- Entries, tombstones, sync cursors, duplicate-import keys and remembered categories are stored per ledger. Individual backups include the ledger ID, so a restore refuses another ledger's backup.
+- After pairing online, the home screen app stores that ledger's entries and its device code in IndexedDB. It can work offline. Replacing a code checks that the new code belongs to the same ledger. A lost device's local copy remains on that device after revoking its server access.
+- Controllers validate requests, cap bodies at 5 MB and reject requests from other browser origins. The app's static assets and health route contain no ledger data. The application logs omit codes, item text and query strings.
+- The JACOB and backup containers run read-only, with capabilities dropped, as uid 10001. The backup container has no network or device credentials. Protect the host dataset and filled-in TrueNAS YAML as you would the ledgers.
+- Optional Jev requests send item text and amount to OpenRouter. The server limits model calls per ledger per UTC day. Use a dedicated OpenRouter key with a credit limit.
+- Speech uses the browser or OS's recognition service. JACOB receives the transcript as an editable draft and saves it when the user adds the expense.
 
-Anyone with Docker or root access on the host can read all of it. Exports do not contain the token.
-The repository is public: it must hold no secrets, hostnames or real data.
+## Release and public demo
 
-## Controls
+CI runs server and frontend checks, browser tests, an image smoke test, code scanning and dependency and image audits. CI publishes the production image to Docker Hub from `main` after the gate passes.
 
-- No published ports. The server is reachable only through `tailscale serve` (Funnel is off) on your tailnet.
-- Everything under `/api/` needs the bearer token (constant-time comparison, checked before the body is read).
-  `/health` and the app's own files do not; they hold no data. Requests from another origin get 403 and there are no
-  CORS headers. A client that sends no `Origin` (curl) needs only the token.
-- Bodies over 5 MB are refused; input is validated; no API docs routes; logs hold no tokens or item text, and
-  access logs drop query strings.
-- `jacob` and `backup` run as uid 10001, read-only, without capabilities. `backup` has no network and no secrets.
-  The `tailscale` container runs the official image's default user, with all capabilities dropped.
-- The built app has a Content Security Policy that allows only its own scripts and connections
-  to its own server.
-- CI: actions pinned by commit, gitleaks, CodeQL, dependency audits, Trivy on the server image.
-
-## Risks you should know
-
-**The address is part of the data.** The phone ties its copy to the app's address. Before changing `TS_HOSTNAME` or
-the tailnet name, sync or export; then add the icon again from the new address and enter the token.
-
-**Your GitHub account controls the app.** Whoever can push to `main` can publish an image that reads your
-data and token, if you install it. Use a passkey or 2FA, and keep branch protection on.
-
-**Certificate Transparency.** The Tailscale certificate publishes the machine name and tailnet name in public
-logs. Do not put anything personal in `TS_HOSTNAME`.
-
-**Third parties.** Item text and amount are sent to OpenRouter and TypeSafe for items without a remembered
-category (the importer and accuracy script send them too). Retention for Jev is not documented by OpenRouter.
-Do not type things you would not send them.
-
-**Cost.** Set a credit limit on the OpenRouter key. The server has no rate limit, so a leaked token can spend
-credit.
-
-**Tailnet.** Under a default allow-all policy, every device in your tailnet can reach the server; the token is
-what stops them. Restrict it with Tailscale access controls if others share the tailnet.
-
-**Lost phone.** The token is on it. Rotate it and remove the device ([Operations](operations.md#rotate-the-token)).
-
-**No off-box backup, no alerting.** See [Operations](operations.md#backup).
+The GitHub Pages build uses an in-browser demo with sample purchases and separate storage. Its content security policy disallows API connections. Publish only the demo build on Pages. Keep all real spending data, device codes, Tailscale enrollment keys and API keys off the demo site.

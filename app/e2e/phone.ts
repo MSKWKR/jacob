@@ -25,15 +25,14 @@ export async function serviceWorkerReady(page: Page): Promise<void> {
 }
 
 export async function saveAndTest(page: Page, token: string): Promise<void> {
-  await goTo(page, 'Settings')
-  await page.getByLabel('Token', { exact: true }).fill(token)
-  await page.getByRole('button', { name: 'Save and test' }).click()
+  await page.getByLabel('Device code', { exact: true }).fill(token)
+  await page.getByRole('button', { name: 'Connect' }).click()
 }
 
 export async function connect(page: Page, server: ApiServer): Promise<void> {
   await saveAndTest(page, server.token)
-  await expect(page.getByText('OK. Connected and synced.')).toBeVisible()
-  await goTo(page, 'Entries')
+  await expect(page.getByRole('banner').getByRole('status')).toHaveText('Synced')
+  await expect(page.getByRole('tab', { name: 'Entries' })).toBeVisible()
 }
 
 export async function add(page: Page, text: string): Promise<void> {

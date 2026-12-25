@@ -30,8 +30,29 @@
   -webkit-text-size-adjust: 100%;
 }
 
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --lid: #1b4a3e;
+  --on-lid: #ffd363;
+  --rice: #0c241d;
+  --ink: #eef4f0;
+  --muted: #a3b9b0;
+  --field: #173a30;
+  --edge: #6d877d;
+  --box: #071812;
+  --action: #ffc42e;
+  --on-action: #143a30;
+  --plum: #ff9dbd;
+  --focus: #ffd363;
+}
+
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
     --lid: #1b4a3e;
     --on-lid: #ffd363;
     --rice: #0c241d;
@@ -77,9 +98,22 @@ header {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 12px;
+  gap: 6px 8px;
   min-height: calc(48px + env(safe-area-inset-top));
-  padding-top: env(safe-area-inset-top);
+  padding-top: calc(env(safe-area-inset-top) + 6px);
+  padding-bottom: 6px;
+}
+
+header button {
+  padding-inline: 14px;
+  color: var(--ink);
+  background: var(--rice);
+}
+
+.icon-button {
+  display: grid;
+  place-items: center;
+  padding: 0;
 }
 
 /* Overlaps by a pixel: fractional heights would otherwise leave a hairline between the parts. */
@@ -401,6 +435,15 @@ input.num {
   min-height: 2rem;
   margin: 12px 0 0;
   line-height: 2rem;
+}
+
+.voice-input {
+  margin-top: 12px;
+}
+
+.voice-input .capture-status {
+  margin: 8px 0 0;
+  line-height: 1.4;
 }
 
 .preview.missing {
@@ -805,6 +848,73 @@ input.num {
 
 .delete .actions {
   margin-top: 8px;
+}
+
+.csv-summary {
+  margin-top: 12px;
+  padding: 12px 14px;
+  background: var(--field);
+  border-radius: 14px;
+}
+
+.csv-summary p {
+  margin: 0;
+}
+
+.csv-summary p + p {
+  margin-top: 6px;
+}
+
+.csv-skips {
+  margin-top: 6px;
+  padding-left: 1.2em;
+  list-style: disc;
+}
+
+.csv-section {
+  margin-top: 14px;
+  padding: 10px 14px;
+  background: var(--field);
+  border-radius: 14px;
+}
+
+.csv-section summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.csv-map .field {
+  margin-top: 10px;
+}
+
+.csv-map select {
+  background-color: var(--rice);
+}
+
+.csv-preview {
+  margin-top: 16px;
+}
+
+.csv-preview h3 {
+  margin: 0 0 8px;
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+.csv-preview li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 12px;
+  padding-block: 6px;
+  border-top: 1px solid var(--field);
+}
+
+.csv-preview-item {
+  font-weight: 500;
+}
+
+.csv-preview .meta {
+  grid-column: 1 / -1;
 }
 
 /* Tab bar */

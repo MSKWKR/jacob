@@ -4,7 +4,7 @@
 iPhone PWA                         Docker host
   React + Dexie/IndexedDB   --->   tailscale (HTTPS :443) -> jacob:8787 (FastAPI) -> OpenRouter (Jev)
   works offline            Tailscale                          |  SQLite (WAL)
-                                                            backup -> backup directory
+                                                one SQLite DB per ledger -> per-ledger backups
 ```
 
 The server also serves the built app (`JACOB_APP_DIR`, set in the image), so app and API share one address and the
@@ -12,8 +12,7 @@ app never needs to know it.
 
 ## App (`app/src/`)
 
-- `lib/`: all data logic. `entries.ts` (mutations), `sync.ts`, `merge.ts`, `parseEntry.ts`, `exporter.ts`,
-  `summarize.ts`, `db.ts` (Dexie database `jacob`).
+- `lib/`: data logic, including entries, sync, export, and the installation's paired ledger in IndexedDB.
 - `components/`: the Entries, Summary and Settings tabs. They write only through `lib/`.
 - The last number in the typed text is the amount; the rest is the item.
 
@@ -34,7 +33,9 @@ in `categoryStyle.ts`: related categories share a hue, so an icon or a name alwa
 | `jacob/classify.py`, `jacob/jev.py` | Classification order; the only code that knows OpenRouter |
 | `import_csv.py`, `backup.py`, `accuracy.py` | Command line tools |
 
-API: `GET /health`, `POST /api/v1/sync`, `POST /api/v1/classify`, `GET /api/v1/summary?month=YYYY-MM`.
+API routes include `GET /health`, `POST /api/v1/session`, `POST /api/v1/sync`, `POST /api/v1/classify` and
+`GET /api/v1/summary?month=YYYY-MM`. Pairing uses the device code to find its ledger. The other API routes
+require the code and the matching `X-Jacob-Ledger` header. Each storage operation uses the authenticated ledger.
 
 ## Classification
 

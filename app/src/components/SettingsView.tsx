@@ -1,8 +1,10 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState, type FormEvent } from 'react'
 import { getBackupStatus } from '../lib/backupStatus'
+import { ApiError } from '../lib/api'
+import { t } from '../lib/locale'
 import { dirtyCount } from '../lib/queries'
-import { getSettings, saveSettings, type Settings } from '../lib/settings'
+import { getSettings, pairDevice } from '../lib/settings'
 import { syncNow } from '../lib/sync'
 import { DataFiles } from './DataFiles'
 import { toFormError } from './errors'
@@ -12,14 +14,15 @@ import { SyncReport } from './SyncReport'
 export type Persistence = 'checking' | 'granted' | 'denied' | 'unsupported'
 
 const PERSISTENCE: Record<Persistence, string> = {
-  checking: 'Checking…',
-  granted: 'Protected',
-  denied: 'Not protected. The browser may clear it, so keep a backup.',
-  unsupported: 'This browser cannot protect it, so keep a backup.',
+  checking: t('Checking…', '檢查中…'),
+  granted: t('Protected', '已設為持久儲存'),
+  denied: t('The browser may clear local data. Keep a backup.', '瀏覽器可能清除本機資料。請保留備份。'),
+  unsupported: t('This browser lacks persistent storage. Keep a backup.', '此瀏覽器不支援持久儲存。請保留備份。'),
 }
 
-function ServerForm({ saved }: { saved: Settings }) {
-  const [token, setToken] = useState(saved.token)
+export function DeviceForm({ paired = false }: { paired?: boolean }) {
+  const demo = import.meta.env.MODE === 'demo'
+  const [token, setToken] = useState('')
   const [visible, setVisible] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -29,10 +32,13 @@ function ServerForm({ saved }: { saved: Settings }) {
     setError('')
     setBusy(true)
     try {
-      await saveSettings({ token })
+      await pairDevice(demo ? 'demo' : token)
+      setToken('')
       await syncNow()
     } catch (failure) {
-      setError(toFormError(failure).message)
+      setError(failure instanceof ApiError && failure.kind === 'unreachable'
+        ? t('Server unreachable. Turn on Tailscale and try again.', '無法連上伺服器。請開啟 Tailscale 後再試一次。')
+        : toFormError(failure).message)
     } finally {
       setBusy(false)
     }
@@ -40,9 +46,9 @@ function ServerForm({ saved }: { saved: Settings }) {
 
   return (
     <form onSubmit={save} noValidate>
-      <div className="token">
+      {!demo && <div className="token">
         <label className="field">
-          <span>Token</span>
+          <span>{t('Device code', '裝置代碼')}</span>
           <input
             type={visible ? 'text' : 'password'}
             value={token}
@@ -54,21 +60,21 @@ function ServerForm({ saved }: { saved: Settings }) {
           />
         </label>
         <button type="button" aria-pressed={visible} onClick={() => setVisible(!visible)}>
-          {visible ? 'Hide' : 'Show'}
+          {visible ? t('Hide', '隱藏') : t('Show', '顯示')}
         </button>
-      </div>
+      </div>}
       {error && (
         <p className="error" role="alert">
           {error}
         </p>
       )}
       <div className="actions">
-        <button type="submit" className="primary" disabled={busy}>
-          Save and test
-        </button>
-        <button type="button" onClick={() => void syncNow()}>
-          Sync now
-        </button>
+        {(!demo || !paired) && <button type="submit" className="primary" disabled={busy || (!demo && !token.trim())}>
+          {demo ? t('Open demo', '開啟測試版') : paired ? t('Update code', '更新代碼') : t('Connect', '連接')}
+        </button>}
+        {paired && <button type="button" onClick={() => void syncNow()}>
+          {t('Sync now', '立即同步')}
+        </button>}
       </div>
     </form>
   )
@@ -82,31 +88,34 @@ export function SettingsView({ persistence, today }: { persistence: Persistence;
   return (
     <>
       <section className="lid" aria-labelledby="safety-heading">
-        <h2 id="safety-heading">Is it backed up?</h2>
+        <h2 id="safety-heading">{t('Is it backed up?', '備份狀態')}</h2>
         <dl className="facts">
           <div>
-            <dt>Last backed up</dt>
+            <dt>{t('Last backed up', '上次同步')}</dt>
             <dd>
-              {backup && (backup.lastBackupAt ? formatDateTime(backup.lastBackupAt) : 'Never')}
+              {backup && (backup.lastBackupAt ? formatDateTime(backup.lastBackupAt) : t('Never', '尚未同步'))}
             </dd>
           </div>
           <div>
-            <dt>Changes not yet on the server</dt>
+            <dt>{t('Changes not yet on the server', '尚未同步的變更')}</dt>
             <dd>{unsynced}</dd>
           </div>
           <div>
-            <dt>Storage on this phone</dt>
+            <dt>{t('Storage on this phone', '此裝置的儲存狀態')}</dt>
             <dd>{PERSISTENCE[persistence]}</dd>
           </div>
         </dl>
       </section>
       <div className="plate">
+        <DataFiles />
         <section aria-labelledby="server-heading">
-          <h2 id="server-heading">Server</h2>
-          {settings && <ServerForm saved={settings} />}
+          <h2 id="server-heading">{t('Server', '伺服器')}</h2>
+          {settings && <>
+            <p>{t('Ledger', '帳本')}：{settings.ledger}</p>
+            <DeviceForm paired />
+          </>}
           <SyncReport />
         </section>
-        <DataFiles />
       </div>
     </>
   )

@@ -1,0 +1,99 @@
+import { writeFile } from 'node:fs/promises'
+import { expect, test } from './fixtures'
+import { connect, goTo, openApp, row } from './phone'
+
+test('voice fills an editable draft with a spoken price', async ({ page, server }) => {
+  await page.addInitScript(() => {
+    class Recognition {
+      onstart?: () => void
+      onresult?: (event: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void
+      start() {
+        this.onstart?.()
+        this.onresult?.({ results: [{ 0: { transcript: '雞腿便當九十元。' }, length: 1, isFinal: true }] })
+      }
+      abort() {}
+    }
+    Object.defineProperty(window, 'SpeechRecognition', { value: Recognition })
+  })
+  await openApp(page)
+  await connect(page, server)
+  await expect(page.getByRole('button', { name: 'Photo', exact: true })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Voice', exact: true }).click()
+  const draft = page.getByRole('textbox', { name: 'What did you buy?' })
+  await expect(draft).toHaveValue('雞腿便當 90')
+  await expect(row(page, /雞腿便當/)).toHaveCount(0)
+  await draft.fill('雞腿便當 95')
+  await page.getByRole('button', { name: 'Add', exact: true }).click()
+  await expect(row(page, /雞腿便當 95/)).toBeVisible()
+})
+
+test('toggles light and dark mode and remembers the choice', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' })
+  await openApp(page)
+
+  const background = () => page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)
+  await expect.poll(background).toBe('rgb(255, 255, 255)')
+
+  await page.getByRole('button', { name: 'Switch to dark mode', exact: true }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await expect.poll(background).toBe('rgb(12, 36, 29)')
+  await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute('content', '#1B4A3E')
+
+  await page.reload()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await expect.poll(background).toBe('rgb(12, 36, 29)')
+
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.getByRole('button', { name: 'Switch to light mode', exact: true }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+  await expect.poll(background).toBe('rgb(255, 255, 255)')
+  await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute('content', '#FFC42E')
+
+  await page.reload()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+  await expect.poll(background).toBe('rgb(255, 255, 255)')
+})
+
+test('imports a third-party CSV with category/payment mapping and skips duplicates on re-import', async ({
+  page,
+  server,
+}, testInfo) => {
+  await openApp(page)
+  await connect(page, server)
+  await goTo(page, 'Settings')
+
+  const csvPath = testInfo.outputPath('third-party.csv')
+  const csvContent = [
+    'Old App Export',
+    '日期,收支,分類,備註,金額,帳戶',
+    '2026/03/01,支出,早餐,豆漿油條,NT$65,現金',
+    '2026/03/02,支出,專案支出,文具套組,240,LinePay錢包',
+    '2026/03/02,收入,薪資,月薪,50000,銀行',
+  ].join('\r\n')
+  await writeFile(csvPath, `\uFEFF${csvContent}`, 'utf8')
+
+  await page.getByLabel('Import CSV').setInputFiles(csvPath)
+  const dialog = page.getByRole('dialog', { name: 'Import CSV' })
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByText('2 ready to import')).toBeVisible()
+  await expect(dialog.getByText('1 income or transfer rows')).toBeVisible()
+
+  await dialog.getByLabel('專案支出').selectOption('Education')
+  await dialog.getByLabel('LinePay錢包').selectOption('card')
+  await dialog.getByRole('button', { name: 'Import 2 entries', exact: true }).click()
+  await expect(dialog).toBeHidden()
+  await expect(page.getByText('Imported 2 entries (1 skipped).')).toBeVisible()
+
+  await goTo(page, 'Entries')
+  await expect(row(page, /豆漿油條 65 Food Cash/)).toBeVisible()
+  await expect(row(page, /文具套組 240 Education Card/)).toBeVisible()
+
+  // Re-importing the same CSV recognizes duplicates and prevents double import.
+  await goTo(page, 'Settings')
+  await page.getByLabel('Import CSV').setInputFiles(csvPath)
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByText('0 ready to import')).toBeVisible()
+  await expect(dialog.getByText('2 already imported')).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Import 0 entries', exact: true })).toBeDisabled()
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
+})

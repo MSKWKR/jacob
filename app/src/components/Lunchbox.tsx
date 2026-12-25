@@ -1,3 +1,4 @@
+import { categoryLabel, t } from '../lib/locale'
 import { treemap, type Rect } from '../lib/treemap'
 import type { Summary } from '../lib/types'
 import { CategoryIcon } from './CategoryTile'
@@ -47,14 +48,14 @@ export function Lunchbox({ summary }: { summary: Summary | undefined }) {
         {groups.map(({ category, total }, i) => {
           const share = formatShare(total / summary!.total)
           const { width, height } = rects[i]
-          const name = category ?? 'Uncategorized'
+          const name = category === null ? t('Uncategorized', '未分類') : categoryLabel(category)
           const wide = (width / WIDTH) * MIN_PIXELS
           const high = (height / WIDTH) * MIN_PIXELS
           const named = wide >= textWidth(name) + 22 && high >= 56
           const icon = category !== null && wide >= 44 && high >= 44
           const style = category === null ? undefined : categoryStyle(category)
           return (
-            <div key={name} className="compartment" style={place(rects[i])}>
+            <div key={category ?? ''} className="compartment" style={place(rects[i])}>
               <div
                 className={style ? 'filling' : 'filling vacant'}
                 style={style && { background: style.fill, color: style.ink }}

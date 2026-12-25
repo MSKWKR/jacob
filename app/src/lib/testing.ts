@@ -1,11 +1,16 @@
 // Test support only (imported by *.test.ts): an in-memory server that follows the sync contract.
-import { db } from './db'
+import { db, setMeta } from './db'
 import { entryBeats, mappingBeats } from './merge'
 import type { Entry, ItemMapping } from './types'
 
 export async function resetDb(): Promise<void> {
   await db.delete()
   await db.open()
+}
+
+export async function setTestDevice(token = 'test-token'): Promise<void> {
+  await setMeta('ledger', 'personal')
+  await setMeta('token', token)
 }
 
 type Versioned<T> = { row: T; rev: number }
