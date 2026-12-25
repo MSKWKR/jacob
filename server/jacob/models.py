@@ -33,9 +33,12 @@ def _timestamp(value: str) -> str:
     if not _TIMESTAMP.fullmatch(value):
         raise ValueError("must look like 2026-01-31T08:05:09.123Z")
     try:
-        datetime.fromisoformat(value)
+        parsed = datetime.fromisoformat(value)
     except ValueError:
         raise ValueError("is not a real date and time") from None
+    # Python 3.15 accepts 24:00:00 (midnight of the next day); require canonical 00-23 hours.
+    if parsed.isoformat(timespec="milliseconds").replace("+00:00", "Z") != value:
+        raise ValueError("is not a real date and time")
     return value
 
 
