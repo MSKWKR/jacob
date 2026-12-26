@@ -8,6 +8,7 @@ from jacob.models import Changes, Entry, ItemMapping, PulledChanges, SyncRequest
 
 _ENTRY_FIELDS = tuple(Entry.model_fields)
 _MAPPING_FIELDS = tuple(ItemMapping.model_fields)
+PULL_PAGE_SIZE = 200
 
 
 def _format(moment: datetime) -> str:
@@ -16,6 +17,18 @@ def _format(moment: datetime) -> str:
 
 def now_iso() -> str:
     return _format(datetime.now(UTC))
+
+
+def has_future_dates(changes: Changes) -> bool:
+    now = datetime.now(UTC)
+    timestamp_limit = _format(now + timedelta(minutes=5))
+    day_limit = (now.date() + timedelta(days=5 * 366)).isoformat()
+    return any(
+        row.updated_at > timestamp_limit
+        or row.created_at > timestamp_limit
+        or row.occurred_on > day_limit
+        for row in changes.entries
+    ) or any(row.updated_at > timestamp_limit for row in changes.item_mappings)
 
 
 def bump_iso(old: str | None) -> str:
@@ -121,14 +134,24 @@ def run_sync(conn: sqlite3.Connection, request: SyncRequest, categories: list[st
         rejected_entries = [e for e in push.entries if not upsert_entry(conn, e)]
         rejected_mappings = [m for m in push.item_mappings if not upsert_mapping(conn, m)]
 
+        revisions = conn.execute(
+            "SELECT rev FROM entries WHERE rev > ? "
+            "UNION ALL SELECT rev FROM item_mappings WHERE rev > ? ORDER BY rev LIMIT ?",
+            (since, since, PULL_PAGE_SIZE + 1),
+        ).fetchall()
+        has_more = len(revisions) > PULL_PAGE_SIZE
+        cursor = revisions[PULL_PAGE_SIZE - 1][0] if has_more else int(_read_meta(conn, "rev"))
         entries = {
             row["id"]: _entry(row)
-            for row in conn.execute("SELECT * FROM entries WHERE rev > ? ORDER BY rev", (since,))
+            for row in conn.execute(
+                "SELECT * FROM entries WHERE rev > ? AND rev <= ? ORDER BY rev", (since, cursor)
+            )
         }
         mappings = {
             row["item"]: _mapping(row)
             for row in conn.execute(
-                "SELECT * FROM item_mappings WHERE rev > ? ORDER BY rev", (since,)
+                "SELECT * FROM item_mappings WHERE rev > ? AND rev <= ? ORDER BY rev",
+                (since, cursor),
             )
         }
         # A pushed row that lost must get the winner back, however old the winner is.
@@ -142,9 +165,10 @@ def run_sync(conn: sqlite3.Connection, request: SyncRequest, categories: list[st
                 mappings[stored.item] = stored
 
         return SyncResponse(
-            cursor=int(_read_meta(conn, "rev")),
+            cursor=cursor,
             server_id=server_id,
             full_resync=full_resync,
+            has_more=has_more,
             changes=PulledChanges.model_construct(
                 entries=list(entries.values()), item_mappings=list(mappings.values())
             ),

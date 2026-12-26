@@ -20,7 +20,7 @@ function report(state: SyncState) {
     case 'forbidden_origin':
       return <p>{t('Open JACOB at its Tailscale address.', '請從 JACOB 的 Tailscale 網址開啟。')}</p>
     default:
-      return <p>{t('Sync failed.', '同步失敗。')}</p>
+      return <p>{state.message || t('Sync failed.', '同步失敗。')}</p>
   }
 }
 

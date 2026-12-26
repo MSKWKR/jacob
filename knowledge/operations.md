@@ -2,7 +2,7 @@
 
 ## Accounts & devices
 
-Accounts are managed through Firebase Authentication (Email/Password with required email verification). Anyone with access to your Tailscale node can sign up, verify their email, and automatically receive an isolated ledger. To disable or delete an account (or revoke refresh tokens for a lost device), use the Firebase Console and revoke the device's Tailscale access.
+Grant or remove access to JACOB through Tailscale. Firebase Authentication handles sign-in with Email/Password and email verification. JACOB assigns each account its own ledger using the Firebase UID. If a device is lost, revoke its Tailscale access and disable the Firebase account or revoke its refresh tokens.
 
 ## Backups
 
@@ -31,7 +31,7 @@ If the files were rolled back by a ZFS snapshot or a copy, run the backup and re
 
 ## Release updates
 
-TrueNAS follows the image tag in the install YAML. Update both app and backup services together. A fixed Docker Hub release tag or digest lets you pick an earlier image. Keep a pre-upgrade backup whenever a release changes the database.
+TrueNAS pins the image digest in the install YAML. Update both services together using the digest shown in the GitHub Actions release summary. Keep a pre-upgrade backup whenever a release changes the database.
 
 ## Category configuration
 

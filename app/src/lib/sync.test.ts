@@ -88,6 +88,36 @@ describe('sync', () => {
     expect(await getCategories()).toEqual(server.categories)
   })
 
+  it('resumes an interrupted pull from the last committed page', async () => {
+    const first = remote()
+    const second = remote({ deleted: 1 })
+    server.put(first)
+    server.put(second)
+    server.during = (_path, call) => {
+      if (call === 2) return new Response(null, { status: 503 })
+      if (call !== 1) return
+      return Response.json({
+        cursor: 1,
+        server_id: server.serverId,
+        full_resync: false,
+        has_more: true,
+        changes: { entries: [first], item_mappings: [] },
+        categories: server.categories,
+      })
+    }
+
+    expect((await syncNow()).status).toBe('error')
+    expect(await getMeta('cursor')).toBe(1)
+    expect(await getMeta('last_backup_at')).toBeUndefined()
+    expect(await local(second.id)).toBeUndefined()
+
+    expect((await syncNow()).status).toBe('ok')
+    expect(server.syncs.map(({ since }) => since)).toEqual([null, 1, 1])
+    expect(await local(first.id)).toEqual({ ...first, dirty: 0 })
+    expect(await local(second.id)).toEqual({ ...second, dirty: 0 })
+    expect(await getMeta('last_backup_at')).toBeDefined()
+  })
+
   it('lets the server copy win a tie and a lost push, but not an older row', async () => {
     const tie = remote()
     const lost = remote()

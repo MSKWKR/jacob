@@ -1,7 +1,6 @@
 """Classification order: stored mapping, then Jev, then the confidence threshold."""
 
 import asyncio
-import threading
 from contextlib import closing
 from datetime import UTC, datetime
 
@@ -14,30 +13,7 @@ from jacob.models import ClassifyRequest, ClassifyResponse, ItemMapping
 from jacob.normalize import normalize
 
 _MAX_CONCURRENT_CLASSIFY = 5
-_global_lock = threading.Lock()
-_global_day = ""
-_global_used = 0
-
-
-def reset_global_budget() -> None:
-    """Test helper: clears the process-wide daily classification counter."""
-    global _global_day, _global_used
-    with _global_lock:
-        _global_day = ""
-        _global_used = 0
-
-
-def _reserve_global_classification(limit: int) -> bool:
-    global _global_day, _global_used
-    day = datetime.now(UTC).date().isoformat()
-    with _global_lock:
-        if _global_day != day:
-            _global_day = day
-            _global_used = 0
-        if _global_used >= limit:
-            return False
-        _global_used += 1
-        return True
+_QUEUE_TIMEOUT_SECONDS = 0.25
 
 
 async def classify(
@@ -54,23 +30,25 @@ async def classify(
     hit = await run_in_threadpool(_lookup, settings, item, names)
     if hit is not None:
         return hit
-    if (
-        not settings.openrouter_api_key.get_secret_value()
-        or not _reserve_global_classification(settings.classify_global_daily_limit)
-        or not await run_in_threadpool(_reserve_classification, settings)
-    ):
+    if not settings.openrouter_api_key.get_secret_value():
         return ClassifyResponse(status="pending")
 
-    # No connection or transaction is held across this network call.
     if semaphore is not None:
-        async with semaphore:
-            result = await jev.classify(
-                item, request.amount, client=client, settings=settings, categories=categories
-            )
-    else:
+        try:
+            async with asyncio.timeout(_QUEUE_TIMEOUT_SECONDS):
+                await semaphore.acquire()
+        except TimeoutError:
+            return ClassifyResponse(status="pending")
+    try:
+        if not await run_in_threadpool(_reserve_classification, settings):
+            return ClassifyResponse(status="pending")
+        # No connection or transaction is held across this network call.
         result = await jev.classify(
             item, request.amount, client=client, settings=settings, categories=categories
         )
+    finally:
+        if semaphore is not None:
+            semaphore.release()
     if result is None:
         return ClassifyResponse(status="pending")
     category, confidence = result
@@ -97,16 +75,26 @@ def _lookup(settings: Settings, item: str, names: set[str]) -> ClassifyResponse 
 
 def _reserve_classification(settings: Settings) -> bool:
     day = datetime.now(UTC).date().isoformat()
-    with closing(db.connect(settings.db_path)) as conn, db.transaction(conn):
-        db.check_ledger(conn, settings.ledger)
-        row = conn.execute("SELECT value FROM meta WHERE key = 'classify_budget'").fetchone()
-        stored_day, _, count = row[0].partition(":") if row else ("", "", "")
-        used = int(count) if stored_day == day else 0
-        if used >= settings.classify_daily_limit:
-            return False
+    limits = {
+        "global": settings.classify_global_daily_limit,
+        f"ledger:{settings.ledger}": settings.classify_daily_limit,
+    }
+    if not all(limits.values()):
+        return False
+    path = settings.ledger_root / ".classify-budget.db"
+    with closing(db.connect(path)) as conn, db.transaction(conn):
         conn.execute(
-            "INSERT OR REPLACE INTO meta (key, value) VALUES ('classify_budget', ?)",
-            (f"{day}:{used + 1}",),
+            "CREATE TABLE IF NOT EXISTS usage (scope TEXT PRIMARY KEY, day TEXT, count INTEGER)"
+        )
+        conn.execute("DELETE FROM usage WHERE day <> ?", (day,))
+        used = dict(
+            conn.execute("SELECT scope, count FROM usage WHERE scope IN (?, ?)", tuple(limits))
+        )
+        if any(used.get(scope, 0) >= limit for scope, limit in limits.items()):
+            return False
+        conn.executemany(
+            "INSERT OR REPLACE INTO usage (scope, day, count) VALUES (?, ?, ?)",
+            [(scope, day, used.get(scope, 0) + 1) for scope in limits],
         )
         return True
 
@@ -114,7 +102,10 @@ def _reserve_classification(settings: Settings) -> bool:
 def _store(
     settings: Settings, item: str, category: str, confidence: float, names: set[str]
 ) -> ClassifyResponse:
-    with closing(db.connect(settings.db_path)) as conn, db.transaction(conn):
+    with (
+        closing(db.connect(settings.db_path, max_bytes=settings.ledger_max_bytes)) as conn,
+        db.transaction(conn),
+    ):
         db.check_ledger(conn, settings.ledger)
         existing = sync.get_mapping(conn, item)
         mapping = ItemMapping(

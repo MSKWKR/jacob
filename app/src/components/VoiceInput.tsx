@@ -12,6 +12,8 @@ const SPEECH_MESSAGES: Record<SpeechState['status'], string> = {
   failed: t('Voice input is unavailable. Try the microphone on your keyboard.', '無法使用語音輸入，請試試鍵盤上的麥克風。'),
 }
 
+const SPEECH_PRIVACY = t('Your browser may send audio to its speech recognition service.', '瀏覽器可能將音訊傳送到其語音辨識服務。')
+
 export function VoiceInput({ onDraft, onType }: {
   onDraft: (text: string) => boolean
   onType: () => void
@@ -41,9 +43,10 @@ export function VoiceInput({ onDraft, onType }: {
 
   return (
     <div className="voice-input">
-      <button type="button" onClick={toggle} aria-pressed={listening}>
+      <button type="button" onClick={toggle} aria-pressed={listening} aria-describedby="voice-privacy">
         {listening ? t('Cancel voice input', '取消語音輸入') : t('Voice', '語音')}
       </button>
+      <p id="voice-privacy" className="capture-status">{SPEECH_PRIVACY}</p>
       {speech && <p className="capture-status" role="status">
         {draftChanged ? t('Kept the text you entered while waiting.', '已保留你等待時輸入的內容。')
           : (speech.status === 'listening' && speech.text) || SPEECH_MESSAGES[speech.status]}

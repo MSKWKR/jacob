@@ -4,7 +4,7 @@ import { t } from './locale'
 import { normalize } from './normalize'
 import { getCategories } from './settings'
 import type { PaymentMethod, StoredEntry } from './types'
-import { isValidAmount, isValidDate, isValidItem, MAX_ITEM } from './validate'
+import { isExpenseDate, isValidAmount, isValidItem, MAX_ITEM } from './validate'
 
 const MAX_CSV_BYTES = 20 * 1024 * 1024
 const DELIMITERS = [',', ';', '\t'] as const
@@ -487,7 +487,7 @@ const DAY_MONTH_PATTERN = new RegExp(`^(\\d{1,2})([/.-])(\\d{1,2})\\2(\\d{2}|\\d
 function buildIsoDate(year: number, month: number, day: number): string | null {
   if (year < 1000 || year > 9999 || month < 1 || month > 12 || day < 1 || day > 31) return null
   const iso = `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
-  return isValidDate(iso) ? iso : null
+  return isExpenseDate(iso) ? iso : null
 }
 
 export type DateParseResult =

@@ -3,6 +3,7 @@ import { t } from './locale'
 export type ApiErrorKind =
   | 'unauthorized'
   | 'unverified_email'
+  | 'busy'
   | 'wrong_ledger'
   | 'forbidden_origin'
   | 'unreachable'
@@ -99,6 +100,18 @@ export async function postJson(
         throw new ApiError('wrong_ledger', t('This account belongs to another ledger.', '此帳號屬於其他帳本。'))
       }
       throw new ApiError('forbidden_origin', t('The server refused this address.', '伺服器拒絕了這個網址。'))
+    }
+    if (response.status === 429) {
+      throw new ApiError('busy', t('Sync is busy. Please try again shortly.', '同步忙碌中，請稍後再試。'))
+    }
+    if (response.status === 507) {
+      throw new ApiError('server', t('Ledger storage has reached its limit.', '帳本儲存空間已達上限。'))
+    }
+    if (response.status === 422) {
+      const error = await response.json().catch(() => null)
+      if (error?.detail === 'Expense dates or timestamps are too far in the future') {
+        throw new ApiError('server', t('An expense date or timestamp is too far in the future. Check your device clock and expense dates.', '有一筆支出的日期或時間過於超前。請檢查裝置時間和支出日期。'))
+      }
     }
     if (!response.ok) {
       throw new ApiError('server', t(`The server answered ${response.status}.`, `伺服器回傳錯誤 ${response.status}。`))

@@ -43,7 +43,7 @@ _SCHEMA = (
 )
 
 
-def connect(path: Path | str) -> sqlite3.Connection:
+def connect(path: Path | str, *, max_bytes: int | None = None) -> sqlite3.Connection:
     """Open the database in autocommit mode; use transaction() for writes. Caller closes."""
     conn = sqlite3.connect(path, timeout=5.0, isolation_level=None)
     try:
@@ -51,6 +51,10 @@ def connect(path: Path | str) -> sqlite3.Connection:
         conn.execute("PRAGMA busy_timeout = 5000")
         conn.execute("PRAGMA journal_mode = WAL")
         conn.execute("PRAGMA foreign_keys = ON")
+        if max_bytes is not None:
+            page_size = conn.execute("PRAGMA page_size").fetchone()[0]
+            # SQLite permits reads and reuse of free pages in an existing, larger database.
+            conn.execute(f"PRAGMA max_page_count = {max_bytes // page_size}")
     except BaseException:
         conn.close()
         raise

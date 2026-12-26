@@ -11,6 +11,7 @@ from pydantic import (
     TypeAdapter,
     ValidationError,
     field_validator,
+    model_validator,
 )
 from pydantic_settings import BaseSettings, SettingsConfigDict, SettingsError
 
@@ -20,6 +21,7 @@ _FIREBASE_PROJECT_ID = re.compile(r"[a-z0-9][a-z0-9-]{3,62}")
 _DEFAULT_FIREBASE_JWKS_URL = (
     "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com"
 )
+_DEFAULT_DECISIONS_URL = "https://openrouter.ai/api/v1/decisions"
 _PLACEHOLDERS = {"fill_in", "change-me", "changeme", "your-project-id", "your-api-key"}
 
 
@@ -57,6 +59,7 @@ class StorageSettings(BaseSettings):
         settings = self.model_copy(
             update={
                 "db_path": self.ledger_root / f"{ledger}.db",
+                "ledger_dir": self.ledger_root,
                 "backup_dir": self.backup_dir / ledger,
             }
         )
@@ -69,13 +72,14 @@ class Settings(StorageSettings):
     firebase_api_key: str
     firebase_auth_domain: str = ""
     firebase_jwks_url: str = _DEFAULT_FIREBASE_JWKS_URL
-    # Optional comma-separated email allowlist; empty allows any verified email on the tailnet.
-    allowed_emails: str = ""
+    max_ledgers: int = Field(16, ge=1, le=1024)
+    ledger_max_mib: int = Field(64, ge=1, le=1024)
+    allow_custom_endpoints: bool = False
     # Directory of the built app; without it the server answers the API only.
     app_dir: Path | None = None
     openrouter_api_key: SecretStr = SecretStr("")
     model: str = "typesafe/jev-1.16"
-    decisions_url: str = "https://openrouter.ai/api/v1/decisions"
+    decisions_url: str = _DEFAULT_DECISIONS_URL
     confidence_threshold: float = Field(0.8, ge=0, le=1)
     classify_timeout_seconds: float = Field(10, gt=0, le=120)
     classify_daily_limit: int = Field(50, ge=0, le=1000)
@@ -87,10 +91,17 @@ class Settings(StorageSettings):
         return self.firebase_auth_domain or f"{self.firebase_project_id}.firebaseapp.com"
 
     @property
-    def allowed_email_set(self) -> frozenset[str]:
-        return frozenset(
-            item.strip().lower() for item in self.allowed_emails.split(",") if item.strip()
-        )
+    def ledger_max_bytes(self) -> int:
+        return self.ledger_max_mib * 1024 * 1024
+
+    @model_validator(mode="after")
+    def _check_endpoints(self) -> Self:
+        if not self.allow_custom_endpoints and (
+            self.firebase_jwks_url != _DEFAULT_FIREBASE_JWKS_URL
+            or self.decisions_url != _DEFAULT_DECISIONS_URL
+        ):
+            raise ValueError("Custom endpoints require JACOB_ALLOW_CUSTOM_ENDPOINTS")
+        return self
 
     @field_validator("firebase_project_id")
     @classmethod
@@ -135,7 +146,10 @@ def load_settings() -> Settings:
         raise ConfigError("Invalid configuration") from None
     except ValidationError as exc:
         problems = "; ".join(
-            f"JACOB_{str(error['loc'][0]).upper()}: {error['msg']}" for error in exc.errors()
+            f"JACOB_{str(error['loc'][0]).upper()}: {error['msg']}"
+            if error["loc"]
+            else error["msg"]
+            for error in exc.errors()
         )
         raise ConfigError(f"Invalid configuration: {problems}") from None
 

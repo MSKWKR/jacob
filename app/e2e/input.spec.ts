@@ -1,6 +1,71 @@
 import { writeFile } from 'node:fs/promises'
 import { expect, test } from './fixtures'
-import { connect, goTo, openApp, row } from './phone'
+import { add, connect, goTo, openApp, openEntry, row } from './phone'
+
+test('keeps the entry controls within the page with a long date and larger text', async ({ page, server }) => {
+  await page.setViewportSize({ width: 440, height: 956 })
+  await openApp(page)
+  await connect(page, server)
+  await page.evaluate(() => { document.documentElement.style.fontSize = '40px' })
+  await page.getByLabel('Date', { exact: true }).fill('2020-09-30')
+
+  const bounds = await page.locator('.entry-box').evaluate((box) => ({
+    pageWidth: document.documentElement.clientWidth,
+    scrollWidth: document.scrollingElement!.scrollWidth,
+    boxWidth: box.getBoundingClientRect().width,
+    inputWidth: box.querySelector('input')!.getBoundingClientRect().width,
+  }))
+  expect(bounds.scrollWidth).toBe(bounds.pageWidth)
+  expect(bounds.inputWidth).toBeGreaterThan(bounds.boxWidth / 2)
+})
+
+test('touch pans the edit sheet while keeping the entries page in place', async ({ page, server }) => {
+  await page.setViewportSize({ width: 390, height: 460 })
+  await openApp(page)
+  await connect(page, server)
+  for (let index = 0; index < 8; index++) await add(page, `Tea ${index} 90`)
+
+  await row(page, /Tea 7/).evaluate((button) => button.scrollIntoView({ block: 'center' }))
+  const headerTop = () => page.locator('header').evaluate((header) => header.getBoundingClientRect().top)
+  const originalTop = await headerTop()
+  const originalY = await page.evaluate(() => window.scrollY)
+  expect(originalY).toBeGreaterThan(0)
+
+  const dialog = await openEntry(page, /Tea 7/)
+  await expect(page.locator('body')).toHaveCSS('position', 'fixed')
+  await expect.poll(headerTop).toBeCloseTo(originalTop, 0)
+
+  const session = await page.context().newCDPSession(page)
+  async function swipe(x: number, from: number, to: number) {
+    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: from }] })
+    for (let step = 1; step <= 8; step++) {
+      await session.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: [{ x, y: from + (to - from) * step / 8 }],
+      })
+    }
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await page.evaluate(() => new Promise<void>((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+    }))
+  }
+
+  const bottom = await page.evaluate(() => window.innerHeight)
+  await swipe(4, bottom - 24, 120)
+  expect(await headerTop()).toBeCloseTo(originalTop, 0)
+
+  await swipe(190, 310, 120)
+  await expect.poll(() => dialog.evaluate((sheet) => sheet.scrollTop)).toBeGreaterThan(0)
+  await dialog.evaluate((sheet) => { sheet.scrollTop = sheet.scrollHeight })
+  await swipe(190, 310, 120)
+  expect(await headerTop()).toBeCloseTo(originalTop, 0)
+
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await expect(dialog).toBeHidden()
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(originalY)
+  await swipe(4, bottom - 90, 120)
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(originalY)
+})
 
 test('voice fills an editable draft with a spoken price', async ({ page, server }) => {
   await page.addInitScript(() => {

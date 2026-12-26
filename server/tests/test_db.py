@@ -25,6 +25,20 @@ def test_connection_settings(conn):
     assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
 
 
+def test_connection_caps_database_growth_and_rolls_back(tmp_path):
+    path = tmp_path / "limited.db"
+    with closing(db.connect(path, max_bytes=1024 * 1024)) as conn:
+        db.migrate(conn)
+        page_size = conn.execute("PRAGMA page_size").fetchone()[0]
+        assert conn.execute("PRAGMA max_page_count").fetchone()[0] * page_size == 1024 * 1024
+        with pytest.raises(sqlite3.OperationalError) as exc, db.transaction(conn):
+            assert sync.upsert_entry(conn, Entry(**entry()))
+            conn.execute("INSERT INTO meta VALUES ('test-data', zeroblob(1048576))")
+        assert exc.value.sqlite_errorcode == sqlite3.SQLITE_FULL
+        assert meta(conn)["rev"] == "0"
+        assert conn.execute("SELECT count(*) FROM entries").fetchone()[0] == 0
+
+
 def test_migrate_is_idempotent_and_keeps_server_id(conn):
     before = meta(conn)
     db.migrate(conn)

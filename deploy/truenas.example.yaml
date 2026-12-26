@@ -9,8 +9,8 @@
 
 services:
   jacob:
-    image: mskwkr/jacob:latest
-    pull_policy: always
+    # Replace the placeholder using the published image digest for your release.
+    image: &jacob_image mskwkr/jacob@sha256:REPLACE_WITH_PUBLISHED_DIGEST
     restart: unless-stopped
     user: "10001:10001"
     read_only: true
@@ -26,9 +26,12 @@ services:
       JACOB_FIREBASE_API_KEY: "FILL_IN"
       # Optional; defaults to <project-id>.firebaseapp.com
       JACOB_FIREBASE_AUTH_DOMAIN: ""
+      JACOB_MAX_LEDGERS: "16"
+      JACOB_LEDGER_MAX_MIB: "64"
       # Optional. Add an OpenRouter key to enable Jev categorization.
       JACOB_OPENROUTER_API_KEY: ""
       JACOB_CLASSIFY_DAILY_LIMIT: "50"
+      JACOB_CLASSIFY_GLOBAL_DAILY_LIMIT: "200"
     volumes:
       - type: bind
         source: /mnt/Family/apps/jacob/db
@@ -36,8 +39,7 @@ services:
         bind: { create_host_path: false }
 
   backup:
-    image: mskwkr/jacob:latest
-    pull_policy: always
+    image: *jacob_image
     command: ["python", "backup.py", "loop"]
     restart: unless-stopped
     user: "10001:10001"

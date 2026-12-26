@@ -50,6 +50,7 @@ interface SyncResponse {
   cursor: number
   server_id: string
   full_resync: boolean
+  has_more?: boolean
   changes: { entries: Entry[]; item_mappings: ItemMapping[] }
   categories: string[]
 }
@@ -69,6 +70,7 @@ function parseResponse(body: unknown): SyncResponse {
     Number.isInteger(body.cursor) &&
     typeof body.server_id === 'string' &&
     typeof body.full_resync === 'boolean' &&
+    (body.has_more === undefined || typeof body.has_more === 'boolean') &&
     isRecord(body.changes) &&
     isRows(body.changes.entries, 'id') &&
     isRows(body.changes.item_mappings, 'item') &&
@@ -172,6 +174,7 @@ async function exchange(
   const ledger = settings.ledger!
   let queue = await dirtyRows()
   let resynced = false
+  let hasMore: boolean
   do {
     if (epoch !== getSessionEpoch()) return false
     const sent = {
@@ -189,9 +192,13 @@ async function exchange(
     const response = parseResponse(
       await postAuthenticated(settings, '/api/v1/sync', body, SYNC_TIMEOUT, signal),
     )
+    if (response.has_more && !response.full_resync && response.cursor <= (body.since ?? 0)) {
+      throw new ApiError('server', 'The server returned a sync page without advancing its cursor.')
+    }
     if (!(await apply(response, sent, resynced && response.full_resync, epoch, ledger))) {
       return false
     }
+    hasMore = response.has_more === true
     if (response.full_resync) {
       // One resync per run. A second one waits for a later, debounced run: not backed up yet.
       if (resynced) {
@@ -201,7 +208,7 @@ async function exchange(
       resynced = true
       queue = await dirtyRows()
     }
-  } while (queue.entries.length > 0 || queue.mappings.length > 0)
+  } while (hasMore || queue.entries.length > 0 || queue.mappings.length > 0)
   await db.transaction('rw', db.meta, async () => {
     if (epoch !== getSessionEpoch() || (await getMeta<string>('ledger')) !== ledger) return
     await setMeta('last_backup_at', nowIso())

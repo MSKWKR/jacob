@@ -12,6 +12,7 @@ from fastapi import FastAPI, Query, Request
 from fastapi.exception_handlers import http_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
 
 from jacob import classify, db, summary, sync
@@ -44,7 +45,7 @@ def _prepare_database(settings: Settings) -> None:
         # WAL creates files next to the database, so the directory itself must be writable.
         if not os.access(path.parent, os.W_OK):
             raise PermissionError
-        with closing(db.connect(path)) as conn:
+        with closing(db.connect(path, max_bytes=settings.ledger_max_bytes)) as conn:
             db.migrate(conn, settings.ledger)
             with db.transaction(conn):
                 conn.execute("UPDATE meta SET value = value WHERE key = 'rev'")
@@ -67,18 +68,28 @@ def create_app(
         log.warning("JACOB_OPENROUTER_API_KEY is not set: classification is disabled")
 
     ledger_lock = threading.Lock()
-    active_ledgers: dict[str, Settings] = {}
+    health_sample: Settings | None = None
 
     def _ledger(ledger_id: str) -> Settings:
-        cached = active_ledgers.get(ledger_id)
-        if cached is not None and cached.db_path.is_file():
-            return cached
+        nonlocal health_sample
+        target = settings.for_ledger(ledger_id)
         with ledger_lock:
-            target = settings.for_ledger(ledger_id)
             if not target.db_path.is_file():
+                with os.scandir(settings.ledger_root) as files:
+                    count = 0
+                    for file in files:
+                        if (
+                            file.name.endswith(".db")
+                            and not file.name.startswith(".")
+                            and file.is_file()
+                        ):
+                            count += 1
+                            if count >= settings.max_ledgers:
+                                raise HTTPException(507, "Ledger capacity reached")
                 _prepare_database(target)
-            active_ledgers[ledger_id] = target
-            return target
+            if health_sample is None:
+                health_sample = target
+        return target
 
     verifier_holder: dict[str, FirebaseVerifier] = {}
 
@@ -108,11 +119,7 @@ def create_app(
             yield
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
-    app.add_middleware(
-        Guard,
-        verify_token=_verify,
-        allowed_emails=settings.allowed_email_set,
-    )
+    app.add_middleware(Guard, verify_token=_verify)
 
     @app.exception_handler(RequestValidationError)
     async def invalid(request: Request, exc: RequestValidationError):
@@ -129,19 +136,21 @@ def create_app(
             return JSONResponse({"detail": "Invalid request body"}, 422)
         return await http_exception_handler(request, exc)
 
+    @app.exception_handler(sqlite3.OperationalError)
+    async def storage_error(request: Request, exc: sqlite3.OperationalError):
+        if getattr(exc, "sqlite_errorcode", None) == sqlite3.SQLITE_FULL:
+            return JSONResponse({"detail": "Ledger capacity reached"}, 507)
+        raise exc
+
     @app.get("/health")
     def health():
         root = settings.ledger_root
         if not root.is_dir() or not os.access(root, os.W_OK):
             log.error("health check failed: ledger directory unavailable")
             return JSONResponse({"status": "error"}, 503)
-        ledgers_snapshot = list(active_ledgers.values())
-        if any(not ledger.db_path.is_file() for ledger in ledgers_snapshot):
-            log.error("health check failed: active ledger database missing")
-            return JSONResponse({"status": "error"}, 503)
         # Probe at most one active database to verify SQLite health in O(1) time.
-        if ledgers_snapshot:
-            sample = ledgers_snapshot[0]
+        sample = health_sample
+        if sample is not None:
             try:
                 uri = f"file:{quote(str(sample.db_path.resolve()))}?mode=rw"
                 with closing(sqlite3.connect(uri, uri=True, timeout=5.0)) as conn:
@@ -166,8 +175,10 @@ def create_app(
 
     @app.post("/api/v1/sync")
     def sync_route(body: SyncRequest, request: Request) -> SyncResponse:
+        if sync.has_future_dates(body.changes):
+            raise HTTPException(422, "Expense dates or timestamps are too far in the future")
         ledger = _ledger(request.state.ledger)
-        with closing(db.connect(ledger.db_path)) as conn:
+        with closing(db.connect(ledger.db_path, max_bytes=ledger.ledger_max_bytes)) as conn:
             db.check_ledger(conn, ledger.ledger)
             return sync.run_sync(conn, body, names)
 
@@ -176,7 +187,7 @@ def create_app(
         return await classify.classify(
             body,
             client=request.app.state.http,
-            settings=_ledger(request.state.ledger),
+            settings=await run_in_threadpool(_ledger, request.state.ledger),
             categories=categories,
             semaphore=getattr(request.app.state, "classify_semaphore", None),
         )
@@ -188,11 +199,7 @@ def create_app(
         ledger = _ledger(request.state.ledger)
         with closing(db.connect(ledger.db_path)) as conn:
             db.check_ledger(conn, ledger.ledger)
-            rows = conn.execute(
-                "SELECT * FROM entries WHERE deleted = 0 AND substr(occurred_on, 1, 7) = ?",
-                (month,),
-            ).fetchall()
-        return summary.summarize(rows, month)
+            return summary.summarize_db(conn, month, names)
 
     # Last, so that it only gets what no route above has claimed.
     if settings.app_dir is not None:

@@ -1,5 +1,5 @@
 import { t } from '../lib/locale'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { deleteEntry, updateEntry, type EntryPatch } from '../lib/entries'
 import { requestSync } from '../lib/sync'
 import type { StoredEntry } from '../lib/types'
@@ -36,11 +36,16 @@ export function EditSheet({
   const heading = useRef<HTMLHeadingElement>(null)
   const busy = useRef(false)
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = dialog.current!
+    const root = document.documentElement
+    const { scrollX, scrollY } = window
     element.showModal()
+    // iOS Safari can scroll through overflow: hidden when its toolbars are collapsed.
+    root.style.setProperty('--edit-scroll-top', `${-scrollY}px`)
+    root.classList.add('edit-sheet-open')
     // Focusing a field instead would open the keyboard before anything is chosen.
-    heading.current?.focus()
+    heading.current?.focus({ preventScroll: true })
     // The on-screen keyboard shrinks only the visual viewport; keep the sheet inside it.
     const viewport = window.visualViewport
     const fit = () => element.style.setProperty('--visible', `${viewport?.height}px`)
@@ -49,6 +54,9 @@ export function EditSheet({
     return () => {
       viewport?.removeEventListener('resize', fit)
       element.close()
+      root.classList.remove('edit-sheet-open')
+      root.style.removeProperty('--edit-scroll-top')
+      window.scrollTo(scrollX, scrollY)
     }
   }, [])
 
