@@ -18,7 +18,7 @@ import { getBackupStatus } from './lib/backupStatus'
 import { monthOf } from './lib/dates'
 import { changeLanguage, t } from './lib/locale'
 import { gsap, MOTION, prefersReducedMotion, useGSAP } from './lib/motion'
-import { dirtyCount, entriesForMonth, needsReview, recentEntries } from './lib/queries'
+import { dirtyCount, entriesForMonth, recentEntries } from './lib/queries'
 import { getCategories, getSettings } from './lib/settings'
 import { summarize } from './lib/summarize'
 import { getInitialTheme, setThemePreference, subscribeSystemTheme, type Theme } from './lib/theme'
@@ -41,10 +41,23 @@ function shortStatus(state: SyncState): string {
   }[state.error]
 }
 
+const TAB_KEY = 'jacob-tab'
+
+function readSavedTab(): Tab {
+  try {
+    const saved = window.sessionStorage.getItem(TAB_KEY)
+    if (saved === 'entries' || saved === 'summary' || saved === 'settings') return saved
+  } catch {
+    // Ignore storage access failures.
+  }
+  return 'entries'
+}
+
 export default function App() {
-  const [tab, setTab] = useState<Tab>('entries')
-  // The entry box takes focus when the app opens, not on every return to the tab.
-  const [opened, setOpened] = useState(true)
+  const [tab, setTab] = useState<Tab>(readSavedTab)
+  // The entry box takes focus when the app opens on Entries, not on every return to the tab.
+  const [opened, setOpened] = useState(() => readSavedTab() === 'entries')
+  const scrollArea = useRef<HTMLDivElement>(null)
   const [theme, setTheme] = useState<Theme>(getInitialTheme)
   const themeIcon = useRef<SVGSVGElement>(null)
   const themeToggled = useRef(false)
@@ -103,17 +116,10 @@ export default function App() {
     const currentMonth = monthOf(today)
     void Promise.all([
       warmQuery('entries:50', () => recentEntries(50)),
-      warmQuery('review', needsReview),
       warmQuery('categories', getCategories),
       warmQuery('dirtyCount', dirtyCount),
       warmQuery('latestEntry', async () => (await recentEntries(1)).entries[0] ?? null),
-      warmQuery(`summary:${currentMonth}`, async () => {
-        const entries = await entriesForMonth(currentMonth)
-        return {
-          summary: summarize(entries, currentMonth),
-          review: entries.filter((e) => e.status === 'needs_review').length,
-        }
-      }),
+      warmQuery(`summary:${currentMonth}`, async () => summarize(await entriesForMonth(currentMonth), currentMonth)),
     ])
   }, [signedIn, today])
 
@@ -124,7 +130,7 @@ export default function App() {
       mountedTab.current = true
       return
     }
-    window.scrollTo(0, 0)
+    scrollArea.current?.scrollTo(0, 0)
   }, [tab])
 
   useGSAP(
@@ -158,67 +164,74 @@ export default function App() {
     if (next === tab) return
     setTab(next)
     setOpened(false)
+    try {
+      window.sessionStorage.setItem(TAB_KEY, next)
+    } catch {
+      // Ignore storage access failures.
+    }
   }
 
   return (
     <>
-      <header>
-        <div className="identity">
-          <h1>
-            <span className="sr-only">JACOB</span>
-            <Wordmark />
-            {import.meta.env.MODE === 'demo' && <span>{t('Demo', '測試版')}</span>}
-          </h1>
-          <p role="status">{signedIn ? shortStatus(sync) : ''}</p>
-        </div>
-        <button
-          type="button"
-          className="icon-button"
-          aria-label={
-            theme === 'dark'
-              ? t('Switch to light mode', '切換為淺色模式')
-              : t('Switch to dark mode', '切換為深色模式')
-          }
-          title={
-            theme === 'dark'
-              ? t('Switch to light mode', '切換為淺色模式')
-              : t('Switch to dark mode', '切換為深色模式')
-          }
-          onClick={toggleTheme}
-        >
-          <svg ref={themeIcon} className="icon" viewBox="0 0 24 24" aria-hidden="true">
-            {theme === 'dark' ? (
-              <path d="M12 3v2M12 19v2M5.64 5.64l1.41 1.41M16.95 16.95l1.41 1.41M3 12h2M19 12h2M5.64 18.36l1.41-1.41M16.95 7.05l1.41-1.41M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0z" />
-            ) : (
-              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
-            )}
-          </svg>
-        </button>
-        <button type="button" onClick={changeLanguage}>
-          {t('繁體中文', 'English')}
-        </button>
-        {needRefresh && (
-          <button type="button" onClick={() => void updateServiceWorker(true)}>
-            {t('Update ready', '更新已準備好')}
+      <div ref={scrollArea} className="app-scroll">
+        <header>
+          <div className="identity">
+            <h1>
+              <span className="sr-only">JACOB</span>
+              <Wordmark />
+              {import.meta.env.MODE === 'demo' && <span>{t('Demo', '測試版')}</span>}
+            </h1>
+            <p role="status">{signedIn ? shortStatus(sync) : ''}</p>
+          </div>
+          <button
+            type="button"
+            className="icon-button"
+            aria-label={
+              theme === 'dark'
+                ? t('Switch to light mode', '切換為淺色模式')
+                : t('Switch to dark mode', '切換為深色模式')
+            }
+            title={
+              theme === 'dark'
+                ? t('Switch to light mode', '切換為淺色模式')
+                : t('Switch to dark mode', '切換為深色模式')
+            }
+            onClick={toggleTheme}
+          >
+            <svg ref={themeIcon} className="icon" viewBox="0 0 24 24" aria-hidden="true">
+              {theme === 'dark' ? (
+                <path d="M12 3v2M12 19v2M5.64 5.64l1.41 1.41M16.95 16.95l1.41 1.41M3 12h2M19 12h2M5.64 18.36l1.41-1.41M16.95 7.05l1.41-1.41M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0z" />
+              ) : (
+                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+              )}
+            </svg>
           </button>
-        )}
-      </header>
-      {settings && !signedIn && (pendingVerification ? <VerifyEmailScreen email={settings.email!} /> : <AuthScreen />)}
-      {signedIn && backup?.stale && (
-        <p className="stale">
-          {t(
-            `Not backed up for ${backup.days} days. Sync or export a copy in Settings.`,
-            `已 ${backup.days} 天未備份。請在「設定」同步或匯出備份。`,
+          <button type="button" onClick={changeLanguage}>
+            {t('繁體中文', 'English')}
+          </button>
+          {needRefresh && (
+            <button type="button" onClick={() => void updateServiceWorker(true)}>
+              {t('Update ready', '更新已準備好')}
+            </button>
           )}
-        </p>
-      )}
-      {signedIn && (
-        <main id="panel" role="tabpanel" aria-labelledby={`tab-${tab}`}>
-          {tab === 'entries' && <EntriesView today={today} autoFocus={opened} />}
-          {tab === 'summary' && <SummaryView today={today} />}
-          {tab === 'settings' && <SettingsView persistence={persistence} today={today} />}
-        </main>
-      )}
+        </header>
+        {settings && !signedIn && (pendingVerification ? <VerifyEmailScreen email={settings.email!} /> : <AuthScreen />)}
+        {signedIn && backup?.stale && (
+          <p className="stale">
+            {t(
+              `Not backed up for ${backup.days} days. Sync or export a copy in Settings.`,
+              `已 ${backup.days} 天未備份。請在「設定」同步或匯出備份。`,
+            )}
+          </p>
+        )}
+        {signedIn && (
+          <main id="panel" role="tabpanel" aria-labelledby={`tab-${tab}`}>
+            {tab === 'entries' && <EntriesView today={today} autoFocus={opened} />}
+            {tab === 'summary' && <SummaryView today={today} />}
+            {tab === 'settings' && <SettingsView persistence={persistence} today={today} />}
+          </main>
+        )}
+      </div>
       {signedIn && <TabBar tab={tab} onSelect={select} />}
     </>
   )

@@ -25,19 +25,12 @@ export function SummaryView({ today }: { today: string }) {
     async () => (await recentEntries(1)).entries[0] ?? null,
   )
   const latest = newest && monthOf(newest.occurred_on) > current ? newest.occurred_on : today
-  const data = useCachedLiveQuery(
+  const summary = useCachedLiveQuery(
     `summary:${month}`,
-    async () => {
-      const entries = await entriesForMonth(month)
-      return {
-        summary: summarize(entries, month),
-        review: entries.filter((e) => e.status === 'needs_review').length,
-      }
-    },
+    async () => summarize(await entriesForMonth(month), month),
     [month],
   )
   // Dexie keeps the previous result while loading. Swap the date, figures and chart together.
-  const summary = data?.summary
   const displayedMonth = summary?.month ?? month
 
   const go = (by: number) => {
@@ -80,25 +73,16 @@ export function SummaryView({ today }: { today: string }) {
           </p>
         )}
         {summary && summary.count > 0 && (
-          <>
-            {data!.review > 0 && (
-              <p className="flag">
-                {data!.review === 1
-                  ? t('1 entry needs review, so its category is only a suggestion.', '有 1 筆支出待確認，類別為建議值。')
-                  : t(`${data!.review} entries need review, so their categories are only suggestions.`, `有 ${data!.review} 筆支出待確認，類別為建議值。`)}
-              </p>
-            )}
-            <ul className="totals">
-              {summary.by_category.map((group) => (
-                <li key={group.category ?? ''}>
-                  <CategoryTile category={group.category} />
-                  <span className="item">{group.category === null ? t('Uncategorized', '未分類') : categoryLabel(group.category)}</span>
-                  <span className="share num">{formatShare(group.total / summary.total)}</span>
-                  <span className="num">{formatAmount(group.total)}</span>
-                </li>
-              ))}
-            </ul>
-          </>
+          <ul className="totals">
+            {summary.by_category.map((group) => (
+              <li key={group.category ?? ''}>
+                <CategoryTile category={group.category} />
+                <span className="item">{group.category === null ? t('Uncategorized', '未分類') : categoryLabel(group.category)}</span>
+                <span className="share num">{formatShare(group.total / summary.total)}</span>
+                <span className="num">{formatAmount(group.total)}</span>
+              </li>
+            ))}
+          </ul>
         )}
       </div>
     </>

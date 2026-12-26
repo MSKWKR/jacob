@@ -30,8 +30,8 @@ def jev():
         yield router.post(DECISIONS_URL).mock(return_value=jev_answer())
 
 
-@pytest.mark.parametrize("probability", [0.8, 0.93])
-def test_confident_answer_is_stored_and_reused(client, jev, probability):
+@pytest.mark.parametrize("probability", [0.79, 0.8, 0.93])
+def test_jev_answer_is_stored_and_reused(client, jev, probability):
     jev.mock(return_value=jev_answer(probability=probability))
     first = classify(client)
     assert (first["status"], first["source"], first["confidence"]) == ("ok", "jev", probability)
@@ -44,19 +44,6 @@ def test_confident_answer_is_stored_and_reused(client, jev, probability):
     assert second["source"] == "jev"
     assert second["confidence"] is None
     assert jev.call_count == 1
-
-
-def test_below_threshold_stores_no_mapping(client, jev):
-    jev.mock(return_value=jev_answer("Other", 0.79))
-    result = classify(client, amount=None)
-    assert result == {
-        "category": "Other",
-        "confidence": 0.79,
-        "status": "needs_review",
-        "source": "jev",
-        "mapping": None,
-    }
-    assert sync(client)["changes"]["item_mappings"] == []
 
 
 def test_pushed_user_mapping_skips_jev(client, jev):
