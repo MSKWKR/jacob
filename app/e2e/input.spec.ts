@@ -26,13 +26,15 @@ test('touch pans the edit sheet vertically only and keeps the entries page in pl
   for (let index = 0; index < 8; index++) await add(page, `Tea ${index} 90`)
 
   await row(page, /Tea 7/).evaluate((button) => button.scrollIntoView({ block: 'center' }))
+  const scrollArea = page.locator('.app-scroll')
   const headerTop = () => page.locator('header').evaluate((header) => header.getBoundingClientRect().top)
+  const scrollTop = () => scrollArea.evaluate((el) => el.scrollTop)
   const originalTop = await headerTop()
-  const originalY = await page.evaluate(() => window.scrollY)
+  const originalY = await scrollTop()
   expect(originalY).toBeGreaterThan(0)
 
   const dialog = await openEntry(page, /Tea 7/)
-  await expect(page.locator('body')).toHaveCSS('position', 'fixed')
+  await expect(scrollArea).toHaveCSS('overflow-y', 'hidden')
   await expect.poll(headerTop).toBeCloseTo(originalTop, 0)
 
   const session = await page.context().newCDPSession(page)
@@ -67,9 +69,9 @@ test('touch pans the edit sheet vertically only and keeps the entries page in pl
 
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
   await expect(dialog).toBeHidden()
-  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(originalY)
+  await expect.poll(scrollTop).toBe(originalY)
   await swipe(4, bottom - 90, 120)
-  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(originalY)
+  await expect.poll(scrollTop).toBeGreaterThan(originalY)
 })
 
 test('voice fills an editable draft with a spoken price', async ({ page, server }) => {
@@ -88,6 +90,7 @@ test('voice fills an editable draft with a spoken price', async ({ page, server 
   await openApp(page)
   await connect(page, server)
   await expect(page.getByRole('button', { name: 'Photo', exact: true })).toBeVisible()
+  await expect(page.getByText('Your browser may send audio to its speech recognition service.')).toHaveCount(0)
   await page.getByRole('button', { name: 'Voice', exact: true }).click()
   const draft = page.getByRole('textbox', { name: 'What did you buy?' })
   await expect(draft).toHaveValue('雞腿便當 90')
@@ -204,4 +207,60 @@ test('imports a third-party CSV with category/payment mapping and skips duplicat
   await expect(dialog.getByText('2 already imported')).toBeVisible()
   await expect(dialog.getByRole('button', { name: 'Import 0 entries', exact: true })).toBeDisabled()
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
+})
+
+test('switching language keeps the current tab', async ({ page, server }) => {
+  await openApp(page)
+  await connect(page, server)
+
+  await goTo(page, 'Summary')
+  await page.getByRole('button', { name: '繁體中文', exact: true }).click()
+  await expect(page.getByRole('tab', { name: '統計', selected: true })).toBeVisible()
+
+  await page.getByRole('tab', { name: '設定' }).click()
+  await page.getByRole('button', { name: 'English', exact: true }).click()
+  await expect(page.getByRole('tab', { name: 'Settings', selected: true })).toBeVisible()
+})
+
+test('tab bar stays pinned at the bottom of the layout without jumping on scroll', async ({
+  page,
+  server,
+}) => {
+  await openApp(page)
+  await connect(page, server)
+  for (let index = 0; index < 8; index++) await add(page, `Tea ${index} 90`)
+
+  const tabs = page.locator('.tabs')
+  const scrollArea = page.locator('.app-scroll')
+  await expect(tabs).toBeVisible()
+  await expect(tabs).not.toHaveCSS('position', 'fixed')
+
+  const initialBottom = await tabs.evaluate((el) => el.getBoundingClientRect().bottom)
+  expect(initialBottom).toBe(844)
+
+  await page.getByRole('textbox', { name: 'What did you buy?' }).focus()
+  await scrollArea.evaluate((el) => { el.scrollTop = el.scrollHeight })
+  expect(await tabs.evaluate((el) => el.getBoundingClientRect().bottom)).toBe(844)
+  await expect(tabs).toBeVisible()
+})
+
+test('edit sheet ignores stale keyboard height on open and tracks it when editing inside', async ({
+  page,
+  server,
+}) => {
+  await openApp(page)
+  await connect(page, server)
+  await add(page, 'Tea 90')
+
+  await page.getByRole('textbox', { name: 'What did you buy?' }).focus()
+  await page.setViewportSize({ width: 390, height: 460 })
+
+  const dialog = await openEntry(page, /Tea/)
+  expect(await dialog.evaluate((el) => el.style.getPropertyValue('--visible'))).toBe('')
+
+  await dialog.getByLabel('Item').focus()
+  expect(await dialog.evaluate((el) => el.style.getPropertyValue('--visible'))).toBe('460px')
+
+  await dialog.getByLabel('Category').focus()
+  expect(await dialog.evaluate((el) => el.style.getPropertyValue('--visible'))).toBe('')
 })

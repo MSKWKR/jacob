@@ -575,7 +575,6 @@ def write(
     plan: Plan,
     answers: dict[str, tuple[str, float] | None],
     names: list[str],
-    threshold: float,
 ) -> tuple[Counter[str], int]:
     """Everything in one transaction. Returns inserted rows by status and mappings written."""
     inserted: Counter[str] = Counter()
@@ -597,7 +596,7 @@ def write(
         for key, category in plan.mappings.items():
             written += store_mapping(key, category, "import")
         for key, answer in answers.items():
-            if answer and answer[1] >= threshold and _mapped(conn, key, names) is None:
+            if answer and _mapped(conn, key, names) is None:
                 written += store_mapping(key, answer[0], "jev")
         now = sync.now_iso()
         for row in plan.new:
@@ -613,7 +612,7 @@ def write(
                     category, source = mapping.category, mapping.source
                 elif answer:
                     category, confidence = answer
-                    status = "ok" if confidence >= threshold else "needs_review"
+                    status = "ok"
                     source = "jev"
                 else:
                     status = "pending"
@@ -734,12 +733,12 @@ def run(args: argparse.Namespace, out: Callable[[str], None] = print) -> int:
         answers = (
             asyncio.run(classify_items(plan.unknown, settings, categories)) if plan.unknown else {}
         )
-        inserted, written = write(conn, plan, answers, names, settings.confidence_threshold)
+        inserted, written = write(conn, plan, answers, names)
 
     out(f"Already imported: {len(parsed.rows) - len(plan.new)}")
     out(
         f"Added: {sum(inserted.values())} entries ({inserted['ok']} ok, "
-        f"{inserted['needs_review']} need review, {inserted['pending']} pending)"
+        f"{inserted['pending']} pending)"
     )
     out(f"Mappings written: {written}")
     if plan.unknown and not has_key:

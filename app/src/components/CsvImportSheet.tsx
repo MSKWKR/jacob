@@ -19,6 +19,7 @@ import { getCategories } from '../lib/settings'
 import type { PaymentMethod } from '../lib/types'
 import { toFormError } from './errors'
 import { formatAmount, PAYMENT_LABELS } from './format'
+import { trackSheetViewport } from './sheetViewport'
 
 const PREVIEW_LIMIT = 5
 
@@ -134,12 +135,9 @@ export function CsvImportSheet({
     const element = dialog.current!
     element.showModal()
     heading.current?.focus()
-    const viewport = window.visualViewport
-    const fit = () => element.style.setProperty('--visible', `${viewport?.height}px`)
-    if (viewport) fit()
-    viewport?.addEventListener('resize', fit)
+    const stopTracking = trackSheetViewport(element)
     return () => {
-      viewport?.removeEventListener('resize', fit)
+      stopTracking()
       element.close()
     }
   }, [])

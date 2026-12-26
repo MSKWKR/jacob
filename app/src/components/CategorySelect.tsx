@@ -24,7 +24,7 @@ export function CategorySelect({
         </option>
       )}
       {options.map((name) => (
-        <option key={categoryLabel(name)} value={categoryLabel(name)}>
+        <option key={name} value={name}>
           {categoryLabel(name)}
         </option>
       ))}

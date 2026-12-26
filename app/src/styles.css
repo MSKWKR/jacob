@@ -5,6 +5,8 @@
 :root {
   color-scheme: light dark;
   --lid: #ffc42e;
+  --lid-hover: rgb(20 58 48 / 0.08);
+  --lid-active: rgb(20 58 48 / 0.14);
   --on-lid: #143a30;
   --rice: #ffffff;
   --rice-hover: #f4f7f5;
@@ -52,6 +54,8 @@
 :root[data-theme='dark'] {
   color-scheme: dark;
   --lid: #1b4a3e;
+  --lid-hover: rgb(255 211 99 / 0.14);
+  --lid-active: rgb(255 211 99 / 0.22);
   --on-lid: #ffd363;
   --rice: #0c241d;
   --rice-hover: #133329;
@@ -76,6 +80,8 @@
   :root:not([data-theme='light']) {
     color-scheme: dark;
     --lid: #1b4a3e;
+    --lid-hover: rgb(255 211 99 / 0.14);
+    --lid-active: rgb(255 211 99 / 0.22);
     --on-lid: #ffd363;
     --rice: #0c241d;
     --rice-hover: #133329;
@@ -101,32 +107,46 @@
   box-sizing: border-box;
 }
 
-body {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-/* Keeps focused controls clear of the tab bar. */
+/* Keeps focused controls clear of the tab bar inside the app scroll shell. */
 html {
-  scroll-padding-bottom: calc(var(--tabs) + env(safe-area-inset-bottom) + 16px);
-  -webkit-tap-highlight-color: transparent;
-  overscroll-behavior-y: none;
-}
-
-html.edit-sheet-open,
-html:has(.sheet:modal) {
+  height: 100%;
   overflow: hidden;
+  -webkit-tap-highlight-color: transparent;
   overscroll-behavior: none;
 }
 
-html.edit-sheet-open body {
-  position: fixed;
-  inset: var(--edit-scroll-top, 0px) 0 0;
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+#root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
   overflow: hidden;
 }
 
+.app-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scroll-padding-bottom: 16px;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+html:has(.sheet:modal) .app-scroll {
+  overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: none;
+}
+
 main {
-  padding-bottom: calc(var(--tabs) + env(safe-area-inset-bottom) + 32px);
+  padding-bottom: 32px;
 }
 
 /* Center on the viewport. A classic scrollbar takes space from the right padding only. */
@@ -150,8 +170,20 @@ header {
   align-items: center;
   gap: 8px;
   min-height: calc(48px + env(safe-area-inset-top));
-  padding-top: calc(env(safe-area-inset-top) + 8px);
+  padding-top: calc(env(safe-area-inset-top) + 12px);
   padding-bottom: 8px;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  header {
+    padding-top: max(24px, calc(env(safe-area-inset-top) + 16px));
+  }
+
+  @supports (-webkit-touch-callout: none) {
+    header {
+      padding-top: max(44px, calc(env(safe-area-inset-top) + 18px));
+    }
+  }
 }
 
 header button {
@@ -602,12 +634,6 @@ input.num {
   margin: 0;
 }
 
-#voice-privacy {
-  flex: 1 1 10rem;
-  font-size: 0.875rem;
-  text-wrap: pretty;
-}
-
 .preview.missing {
   font-weight: 700;
   line-height: 1.35;
@@ -813,24 +839,6 @@ div.entry-row {
   color: var(--muted);
 }
 
-.review-row + .review-row {
-  margin-top: 12px;
-}
-
-.review-actions {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: var(--wall);
-}
-
-.review-actions select {
-  border-radius: 14px var(--square) var(--square) 14px;
-}
-
-.review-actions .primary {
-  border-radius: var(--square) 14px 14px var(--square);
-}
-
 .more {
   width: 100%;
   margin-top: 20px;
@@ -859,7 +867,7 @@ div.entry-row {
 
 .months button:active:not(:disabled) {
   transform: scale(0.92);
-  background: rgb(20 58 48 / 0.1);
+  background: var(--lid-active);
 }
 
 .months button:first-child {
@@ -1350,8 +1358,7 @@ div.entry-row {
 /* Tab bar */
 
 .tabs {
-  position: fixed;
-  inset: auto 0 0;
+  flex-shrink: 0;
   display: flex;
   justify-content: center;
   padding-bottom: env(safe-area-inset-bottom);
@@ -1488,7 +1495,7 @@ div.entry-row {
   }
 
   .months button:hover:not(:disabled) {
-    background: rgb(20 58 48 / 0.08);
+    background: var(--lid-hover);
   }
 
   .date-field:hover {

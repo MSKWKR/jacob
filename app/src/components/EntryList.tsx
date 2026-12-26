@@ -15,7 +15,6 @@ function EntryRow({ entry, onOpen }: { entry: StoredEntry; onOpen: (e: StoredEnt
         <span className="num">{formatAmount(entry.amount)}</span>
         <span className="meta">
           {entry.status === 'pending' ? t('Pending category', '待分類') : entry.category && categoryLabel(entry.category)}
-          {entry.status === 'needs_review' && <span className="flag">{t(' Needs review', ' 待確認')}</span>}
         </span>
         <span className="meta paid">
           {entry.payment_method && PAYMENT_LABELS[entry.payment_method]}

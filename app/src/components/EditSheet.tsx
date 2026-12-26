@@ -8,6 +8,7 @@ import { CategorySelect } from './CategorySelect'
 import { toFormError, type FormError } from './errors'
 import { FieldError } from './FieldError'
 import { PaymentChips } from './PaymentChips'
+import { trackSheetViewport } from './sheetViewport'
 
 const AMOUNT = /^(\d{1,3}(,\d{3})+|\d+)(\.\d+)?$|^\.\d+$/
 
@@ -61,25 +62,13 @@ export function EditSheet({
 
   useLayoutEffect(() => {
     const element = dialog.current!
-    const root = document.documentElement
-    const { scrollX, scrollY } = window
     element.showModal()
-    // iOS Safari can scroll through overflow: hidden when its toolbars are collapsed.
-    root.style.setProperty('--edit-scroll-top', `${-scrollY}px`)
-    root.classList.add('edit-sheet-open')
     // Focusing a field instead would open the keyboard before anything is chosen.
     heading.current?.focus({ preventScroll: true })
-    // The on-screen keyboard shrinks only the visual viewport; keep the sheet inside it.
-    const viewport = window.visualViewport
-    const fit = () => element.style.setProperty('--visible', `${viewport?.height}px`)
-    if (viewport) fit()
-    viewport?.addEventListener('resize', fit)
+    const stopTracking = trackSheetViewport(element)
     return () => {
-      viewport?.removeEventListener('resize', fit)
+      stopTracking()
       element.close()
-      root.classList.remove('edit-sheet-open')
-      root.style.removeProperty('--edit-scroll-top')
-      window.scrollTo(scrollX, scrollY)
     }
   }, [])
 

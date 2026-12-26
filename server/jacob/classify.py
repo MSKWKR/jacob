@@ -1,4 +1,4 @@
-"""Classification order: stored mapping, then Jev, then the confidence threshold."""
+"""Classification order: stored mapping, then Jev."""
 
 import asyncio
 from contextlib import closing
@@ -52,10 +52,6 @@ async def classify(
     if result is None:
         return ClassifyResponse(status="pending")
     category, confidence = result
-    if confidence < settings.confidence_threshold:
-        return ClassifyResponse(
-            status="needs_review", category=category, confidence=confidence, source="jev"
-        )
     return await run_in_threadpool(_store, settings, item, category, confidence, names)
 
 

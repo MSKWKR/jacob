@@ -47,17 +47,19 @@ test('classifies a Chinese item typed without spaces', async ({ page, server }) 
     .toEqual([{ item: '雞腿便當', amount: 90, category: 'Food' }])
 })
 
-test('a confirmed category is remembered, also offline', async ({ page, context, server }) => {
+test('an edited category is remembered, also offline', async ({ page, context, server }) => {
   await connect(page, server)
   await add(page, 'mystery thing 50')
 
-  await expect(page.getByRole('heading', { name: 'Needs review' })).toBeVisible()
-  const select = page.getByRole('combobox', { name: 'Category for mystery thing' })
+  await expect(page.getByRole('heading', { name: 'Needs review' })).toHaveCount(0)
+  await expect(row(page, /mystery thing 50 Other/)).toBeVisible()
+  const dialog = await openEntry(page, /mystery thing/)
+  const select = dialog.getByLabel('Category')
   await expect(select).toHaveValue('Other')
   await select.selectOption('Education')
-  await page.getByRole('button', { name: 'Confirm Education for mystery thing' }).click()
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(dialog).toBeHidden()
 
-  await expect(page.getByRole('heading', { name: 'Needs review' })).toBeHidden()
   await expect(row(page, /mystery thing 50 Education/)).toBeVisible()
   await expect
     .poll(async () => (await server.rows()).item_mappings)
@@ -66,7 +68,6 @@ test('a confirmed category is remembered, also offline', async ({ page, context,
   await context.setOffline(true)
   await add(page, 'mystery thing 60')
   await expect(row(page, /mystery thing 60 Education/)).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Needs review' })).toBeHidden()
 })
 
 test('edits and deletes reach the server', async ({ page, server }) => {
@@ -100,8 +101,11 @@ test('a fresh phone gets everything back from the server', async ({ page, browse
   await add(page, 'chicken bento 90')
   await add(page, 'mystery thing 50')
   await add(page, 'typo 1')
-  await page.getByRole('combobox', { name: 'Category for mystery thing' }).selectOption('Education')
-  await page.getByRole('button', { name: 'Confirm Education for mystery thing' }).click()
+  await expect(row(page, /mystery thing 50 Other/)).toBeVisible()
+  const dialog = await openEntry(page, /mystery thing/)
+  await dialog.getByLabel('Category').selectOption('Education')
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(dialog).toBeHidden()
   await expect(row(page, /typo 1 Shopping/)).toBeVisible()
   await deleteRow(page, /typo/)
   await expect
@@ -138,7 +142,7 @@ test('a server that lost its database is refilled by the phone', async ({ page, 
   await add(page, 'chicken bento 90')
   await add(page, 'mystery thing 50')
   await add(page, 'typo 1')
-  await page.getByRole('button', { name: 'Confirm Other for mystery thing' }).click()
+  await expect(row(page, /mystery thing 50 Other/)).toBeVisible()
   await expect(row(page, /typo 1 Shopping/)).toBeVisible()
   await deleteRow(page, /typo/)
   await expect
@@ -247,7 +251,22 @@ test('isolates ledgers between accounts and clears local data on sign out', asyn
     await expect(phone.getByText('chicken bento')).toHaveCount(0)
     await phone.getByRole('textbox', { name: '買了什麼？' }).fill('雞腿便當９０元')
     await phone.getByRole('button', { name: '新增' }).click()
-    await expect(phone.getByRole('region', { name: '近期支出' })).toContainText('飲食')
+    const recentList = phone.getByRole('region', { name: '近期支出' })
+    await expect(recentList).toContainText('飲食')
+
+    // Editing a category in Traditional Chinese keeps the canonical value and icon.
+    await recentList.getByRole('button', { name: /雞腿便當/ }).click()
+    const zhDialog = phone.getByRole('dialog', { name: '編輯支出' })
+    const zhSelect = zhDialog.getByLabel('類別')
+    await expect(zhSelect).toHaveValue('Food')
+    await zhSelect.selectOption('Transportation')
+    await zhDialog.getByRole('button', { name: '儲存' }).click()
+    await expect(zhDialog).toBeHidden()
+    const updatedRow = recentList.getByRole('button', { name: /雞腿便當.*交通/ })
+    await expect(updatedRow).toBeVisible()
+    await expect(updatedRow.locator('.tile svg.icon')).toBeVisible()
+    await expect(updatedRow.locator('.tile .initial')).toHaveCount(0)
+
     await expect.poll(() => server.entries('item')).toEqual([{ item: 'chicken bento' }])
   } finally {
     await other.close()

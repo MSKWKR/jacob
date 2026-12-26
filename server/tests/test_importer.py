@@ -276,11 +276,14 @@ def test_each_unique_item_is_classified_once(tmp_path, db_path, jev):
     assert got == [
         ("ok", "Shopping", 0.9, "jev"),
         ("ok", "Shopping", 0.9, "jev"),
-        ("needs_review", "Other", 0.4, "jev"),
+        ("ok", "Other", 0.4, "jev"),
         ("pending", None, None, "import"),
         ("pending", None, None, "import"),
     ]
-    assert [(m["item"], m["source"]) for m in rows(db_path, "item_mappings")] == [("lamp", "jev")]
+    assert [(m["item"], m["source"]) for m in rows(db_path, "item_mappings")] == [
+        ("lamp", "jev"),
+        ("mystery", "jev"),
+    ]
 
 
 def test_concurrency_is_limited(monkeypatch, db_path):
