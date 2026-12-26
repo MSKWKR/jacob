@@ -1,3 +1,4 @@
+import { Icon } from '../demo/Icon'
 import { useId } from 'react'
 import { t } from '../lib/locale'
 import type { PaymentMethod } from '../lib/types'
@@ -26,11 +27,11 @@ export function PaymentChips({
             checked={value === method}
             onChange={() => onChange(method)}
           />
-          <span>{PAYMENT_LABELS[method]}</span>
+          <span>{import.meta.env.MODE === 'demo' && <Icon name={method} />}{PAYMENT_LABELS[method]}</span>
         </label>
       ))}
       {/* Clip the selected colors together so the text stays readable throughout the slide. */}
-      {value && (
+      {import.meta.env.MODE !== 'demo' && value && (
         <span className="chips-indicator" aria-hidden="true" data-method={value}>
           {METHODS.map((method) => <span key={method}>{PAYMENT_LABELS[method]}</span>)}
         </span>

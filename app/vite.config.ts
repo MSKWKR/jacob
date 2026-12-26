@@ -61,14 +61,14 @@ export default defineConfig(({ mode }) => ({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,png,woff2,webmanifest}'],
+        globPatterns: ['**/*.{js,css,html,png,webp,woff2,webmanifest}'],
         navigateFallbackDenylist: [/^\/(api\/|health$)/],
       },
     }),
   ],
   server: {
-    // The app calls its own address; in development that is passed on to the API server.
-    proxy: { '/api': 'http://127.0.0.1:8000' },
+    // Only the regular development build forwards requests to the API server.
+    proxy: mode === 'demo' ? undefined : { '/api': 'http://127.0.0.1:8000' },
     // Default categories live in ../config. Keep this list narrow: the repo root holds .env.
     fs: {
       allow: ['.', '../config'].map((dir) => fileURLToPath(new URL(dir, import.meta.url))),

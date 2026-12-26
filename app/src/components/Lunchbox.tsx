@@ -82,7 +82,8 @@ export function Lunchbox({ summary }: { summary: Summary | undefined }) {
             <div key={key} data-key={key} className="compartment" style={place(rects[i])}>
               <div
                 className={style ? 'filling' : 'filling vacant'}
-                style={style && { background: style.fill, color: style.ink }}
+                data-category={import.meta.env.MODE === 'demo' ? category : undefined}
+                style={import.meta.env.MODE === 'demo' ? undefined : style && { background: style.fill, color: style.ink }}
               >
                 {category !== null && <CategoryIcon category={category} />}
                 <span className="portion">{share}</span>

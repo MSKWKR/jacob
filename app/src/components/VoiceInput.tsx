@@ -1,3 +1,4 @@
+import { Icon } from '../demo/Icon'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { t } from '../lib/locale'
 import { listen, type SpeechState } from '../lib/speech'
@@ -28,6 +29,7 @@ export function VoiceInput({
 
   useEffect(() => () => stopListening.current?.(), [])
 
+  const label = listening ? t('Cancel voice input', '取消語音輸入') : t('Voice', '語音')
   function toggle() {
     if (listening) {
       stopListening.current?.()
@@ -47,8 +49,10 @@ export function VoiceInput({
   return (
     <div className="voice-input">
       {leading}
-      <button type="button" onClick={toggle} aria-pressed={listening}>
-        {listening ? t('Cancel voice input', '取消語音輸入') : t('Voice', '語音')}
+      <button type="button" title={import.meta.env.MODE === 'demo' ? label : undefined} onClick={toggle} aria-pressed={listening}>
+        {import.meta.env.MODE === 'demo'
+          ? <><Icon name={listening ? 'close' : 'mic'} /><span className="sr-only">{label}</span></>
+          : label}
       </button>
       {speech && <p className="capture-status" role="status">
         {draftChanged ? t('Kept the text you entered while waiting.', '已保留你等待時輸入的內容。')

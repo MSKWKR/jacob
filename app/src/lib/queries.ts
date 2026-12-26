@@ -16,19 +16,20 @@ const alive = (entry: StoredEntry) => !entry.deleted
 const newestFirst = (a: StoredEntry, b: StoredEntry) =>
   b.occurred_on.localeCompare(a.occurred_on) || b.created_at.localeCompare(a.created_at)
 
-export async function recentEntries(limit = 50): Promise<RecentEntries> {
+export async function recentEntries(limit = 50, matches?: (entry: StoredEntry) => boolean): Promise<RecentEntries> {
+  const include = matches ? (entry: StoredEntry) => alive(entry) && matches(entry) : alive
   return db.transaction('r', db.entries, async () => {
     const page = await db.entries
       .orderBy('occurred_on')
       .reverse()
-      .filter(alive)
+      .filter(include)
       .limit(limit + 1)
       .toArray()
     if (page.length === 0) return { entries: [], hasMore: false, dayTotals: {} }
     // Load the oldest shown date completely, so the page cut and its day total are right.
     const oldest = page[Math.min(limit, page.length) - 1].occurred_on
     const rows = (
-      await db.entries.where('occurred_on').aboveOrEqual(oldest).filter(alive).toArray()
+      await db.entries.where('occurred_on').aboveOrEqual(oldest).filter(include).toArray()
     ).sort(newestFirst)
     const dayTotals: Record<string, number> = {}
     for (const row of rows) {
