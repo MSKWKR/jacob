@@ -121,23 +121,25 @@ export function AuthScreen() {
   return (
     <main className="plate">
       <section aria-labelledby="auth-heading">
-        <h2 id="auth-heading">{heading}</h2>
-        <p className="meta">
-          {mode === 'signup'
-            ? t(
-                'Each verified email gets its own private ledger.',
-                '每個完成驗證的電子郵件都會擁有獨立的私人帳本。',
-              )
-            : mode === 'reset'
+        <div key={mode} className="confirm-reveal">
+          <h2 id="auth-heading">{heading}</h2>
+          <p className="meta">
+            {mode === 'signup'
               ? t(
-                  'Enter your email to receive a password reset link.',
-                  '輸入您的電子郵件，我們會寄送重設密碼連結。',
+                  'Each verified email gets its own private ledger.',
+                  '每個完成驗證的電子郵件都會擁有獨立的私人帳本。',
                 )
-              : t(
-                  'Sign in with your verified Firebase account to sync your ledger.',
-                  '使用已完成驗證的 Firebase 帳號登入以同步帳本。',
-                )}
-        </p>
+              : mode === 'reset'
+                ? t(
+                    'Enter your email to receive a password reset link.',
+                    '輸入您的電子郵件，我們會寄送重設密碼連結。',
+                  )
+                : t(
+                    'Sign in with your verified Firebase account to sync your ledger.',
+                    '使用已完成驗證的 Firebase 帳號登入以同步帳本。',
+                  )}
+          </p>
+        </div>
 
         <form onSubmit={submit} noValidate>
           <label className="field">
@@ -155,7 +157,7 @@ export function AuthScreen() {
           </label>
 
           {mode !== 'reset' && (
-            <div className="token">
+            <div className="token confirm-reveal">
               <label className="field">
                 <span>{t('Password', '密碼')}</span>
                 <input

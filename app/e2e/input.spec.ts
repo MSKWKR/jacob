@@ -19,7 +19,7 @@ test('keeps the entry controls within the page with a long date and larger text'
   expect(bounds.inputWidth).toBeGreaterThan(bounds.boxWidth / 2)
 })
 
-test('touch pans the edit sheet while keeping the entries page in place', async ({ page, server }) => {
+test('touch pans the edit sheet vertically only and keeps the entries page in place', async ({ page, server }) => {
   await page.setViewportSize({ width: 390, height: 460 })
   await openApp(page)
   await connect(page, server)
@@ -36,12 +36,12 @@ test('touch pans the edit sheet while keeping the entries page in place', async 
   await expect.poll(headerTop).toBeCloseTo(originalTop, 0)
 
   const session = await page.context().newCDPSession(page)
-  async function swipe(x: number, from: number, to: number) {
+  async function swipe(x: number, from: number, to: number, endX = x) {
     await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: from }] })
     for (let step = 1; step <= 8; step++) {
       await session.send('Input.dispatchTouchEvent', {
         type: 'touchMove',
-        touchPoints: [{ x, y: from + (to - from) * step / 8 }],
+        touchPoints: [{ x: x + (endX - x) * step / 8, y: from + (to - from) * step / 8 }],
       })
     }
     await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
@@ -51,6 +51,11 @@ test('touch pans the edit sheet while keeping the entries page in place', async 
   }
 
   const bottom = await page.evaluate(() => window.innerHeight)
+  await expect(dialog).toHaveCSS('overflow-x', 'hidden')
+  await expect(dialog).toHaveCSS('overscroll-behavior-x', 'none')
+  await swipe(310, 48, 48, 80)
+  expect(await dialog.evaluate((sheet) => sheet.scrollLeft)).toBe(0)
+
   await swipe(4, bottom - 24, 120)
   expect(await headerTop()).toBeCloseTo(originalTop, 0)
 

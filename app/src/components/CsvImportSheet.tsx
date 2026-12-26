@@ -14,6 +14,7 @@ import {
   type SkipReason,
 } from '../lib/csvImport'
 import { categoryLabel, t } from '../lib/locale'
+import { prefersReducedMotion } from '../lib/motion'
 import { getCategories } from '../lib/settings'
 import type { PaymentMethod } from '../lib/types'
 import { toFormError } from './errors'
@@ -64,9 +65,35 @@ export function CsvImportSheet({
   const [categoryOverrides, setCategoryOverrides] = useState<Record<string, string | null>>({})
   const [paymentOverrides, setPaymentOverrides] = useState<Record<string, PaymentMethod | null>>({})
   const [busy, setBusy] = useState(false)
+  const [closing, setClosing] = useState(false)
   const [error, setError] = useState('')
   const dialog = useRef<HTMLDialogElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
+  const closeTimer = useRef<number | null>(null)
+
+  useEffect(
+    () => () => {
+      if (closeTimer.current !== null) window.clearTimeout(closeTimer.current)
+    },
+    [],
+  )
+
+  function requestClose(afterClose?: () => void) {
+    if (closing) return
+    const finish = () => {
+      dialog.current?.close()
+      afterClose?.()
+    }
+    if (prefersReducedMotion()) {
+      finish()
+      return
+    }
+    setClosing(true)
+    closeTimer.current = window.setTimeout(() => {
+      closeTimer.current = null
+      finish()
+    }, 170)
+  }
 
   const initialColumns = useMemo(() => detectColumns(table.headers), [table.headers])
   const initialMissingRequired =
@@ -168,8 +195,7 @@ export function CsvImportSheet({
     setError('')
     try {
       const result = await commitCsvImport(preview)
-      dialog.current?.close()
-      onImported(result)
+      requestClose(() => onImported(result))
     } catch (failure) {
       setError(toFormError(failure).message)
     } finally {
@@ -190,7 +216,15 @@ export function CsvImportSheet({
     <dialog
       ref={dialog}
       className="sheet"
+      data-closing={closing ? 'true' : undefined}
       aria-labelledby="csv-sheet-title"
+      onCancel={(event) => {
+        event.preventDefault()
+        requestClose()
+      }}
+      onClick={(event) => {
+        if (event.target === dialog.current) requestClose()
+      }}
       onClose={() => {
         if (!dialog.current?.open) onClose()
       }}
@@ -392,7 +426,7 @@ export function CsvImportSheet({
             ? t('Importing…', '匯入中…')
             : t(`Import ${preview.newRows.length} entries`, `匯入 ${preview.newRows.length} 筆支出`)}
         </button>
-        <button type="button" onClick={() => dialog.current?.close()}>
+        <button type="button" onClick={() => requestClose()}>
           {t('Cancel', '取消')}
         </button>
       </div>

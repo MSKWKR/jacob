@@ -74,7 +74,7 @@ export function DataFiles() {
   return (
     <section aria-labelledby="files-heading">
       <h2 id="files-heading">{t('Your data', '我的資料')}</h2>
-      <div className="actions">
+      <div className="actions file-actions">
         {import.meta.env.MODE === 'demo' && (
           <>
             <button type="button" onClick={() => run(async () => {

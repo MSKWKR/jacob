@@ -1,4 +1,6 @@
+import { useRef } from 'react'
 import { categoryLabel, t } from '../lib/locale'
+import { gsap, MOTION, prefersReducedMotion, useGSAP } from '../lib/motion'
 import type { RecentEntries } from '../lib/queries'
 import type { StoredEntry } from '../lib/types'
 import { CategoryTile } from './CategoryTile'
@@ -6,7 +8,7 @@ import { formatAmount, formatDay, PAYMENT_LABELS } from './format'
 
 function EntryRow({ entry, onOpen }: { entry: StoredEntry; onOpen: (e: StoredEntry) => void }) {
   return (
-    <li>
+    <li data-entry-id={entry.id}>
       <button type="button" className="entry-row" onClick={() => onOpen(entry)}>
         <CategoryTile category={entry.status === 'pending' ? null : entry.category} />
         <span className="item">{entry.item}</span>
@@ -34,6 +36,42 @@ export function EntryList({
   onOpen: (entry: StoredEntry) => void
   onMore: () => void
 }) {
+  const section = useRef<HTMLElement>(null)
+  const seen = useRef<Set<string> | null>(null)
+  const idsKey = recent.entries.map((e) => e.id).join(',')
+
+  useGSAP(
+    () => {
+      const currentIds = recent.entries.map((e) => e.id)
+      if (seen.current === null) {
+        seen.current = new Set(currentIds)
+        return
+      }
+      const added = currentIds.filter((id) => !seen.current!.has(id))
+      seen.current = new Set(currentIds)
+      // Animate only brand-new entries inserted during this session (not bulk pagination).
+      if (added.length === 0 || added.length > 3 || prefersReducedMotion() || !section.current) {
+        return
+      }
+      const targets = added
+        .map((id) => section.current!.querySelector<HTMLElement>(`li[data-entry-id="${CSS.escape(id)}"]`))
+        .filter((el): el is HTMLElement => el !== null)
+      if (targets.length === 0) return
+      gsap.fromTo(
+        targets,
+        { opacity: 0 },
+        {
+          opacity: 1,
+          duration: 0.18,
+          ease: MOTION.easeOut,
+          overwrite: 'auto',
+          clearProps: 'opacity',
+        },
+      )
+    },
+    { scope: section, dependencies: [idsKey] },
+  )
+
   if (recent.entries.length === 0) {
     return (
       <p className="empty">
@@ -48,7 +86,7 @@ export function EntryList({
     else days.set(entry.occurred_on, [entry])
   }
   return (
-    <section aria-label={t('Recent entries', '近期支出')}>
+    <section ref={section} aria-label={t('Recent entries', '近期支出')}>
       {[...days].map(([date, entries]) => (
         <div key={date} className="day">
           <h2 className="day-head">
