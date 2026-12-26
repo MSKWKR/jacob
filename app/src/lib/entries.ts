@@ -6,7 +6,7 @@ import type { Entry, PaymentMethod, StoredEntry } from './types'
 import {
   isValidAmount,
   isValidCategory,
-  isValidDate,
+  isExpenseDate,
   isValidItem,
   MAX_CATEGORY,
   MAX_ITEM,
@@ -49,7 +49,7 @@ function check(entry: Fields, category?: string): void {
   if (!isValidAmount(entry.amount)) {
     throw new ValidationError('amount', 'Enter an amount above 0 and below 1,000,000,000.')
   }
-  if (!isValidDate(entry.occurred_on)) {
+  if (!isExpenseDate(entry.occurred_on)) {
     throw new ValidationError('occurred_on', 'Enter a valid date.')
   }
   if (!PAYMENTS.includes(entry.payment_method)) {

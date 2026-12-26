@@ -132,6 +132,7 @@ class SyncResponse(BaseModel):
     cursor: int
     server_id: str
     full_resync: bool
+    has_more: bool
     changes: PulledChanges
     categories: list[str]
 

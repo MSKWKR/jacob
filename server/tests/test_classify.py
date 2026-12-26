@@ -1,4 +1,5 @@
 from contextlib import closing
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
@@ -74,12 +75,14 @@ def test_mapping_to_a_removed_category_is_ignored(client, jev):
 
 
 def test_new_jev_mapping_is_stamped_after_the_one_it_replaces(client, jev):
-    future = "2999-01-01T00:00:00.000Z"
+    near_future = datetime.now(UTC) + timedelta(minutes=1)
+    future = near_future.isoformat(timespec="milliseconds").replace("+00:00", "Z")
     sync(
         client,
         mappings=[mapping(item="chicken bento", category="Gone", source="jev", updated_at=future)],
     )
-    assert classify(client)["mapping"]["updated_at"] == "2999-01-01T00:00:00.001Z"
+    updated = datetime.fromisoformat(classify(client)["mapping"]["updated_at"])
+    assert updated - datetime.fromisoformat(future) == timedelta(milliseconds=1)
 
 
 def test_stale_user_mapping_is_not_overwritten(client, jev):

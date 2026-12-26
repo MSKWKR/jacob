@@ -59,6 +59,8 @@ cat >"$tmp/env" <<ENV
 JACOB_FIREBASE_PROJECT_ID=jacob-smoke-test
 JACOB_FIREBASE_API_KEY=fake-smoke-api-key
 JACOB_FIREBASE_JWKS_URL=http://jwks:9999/jwks.json
+JACOB_ALLOW_CUSTOM_ENDPOINTS=true
+JACOB_CLASSIFY_GLOBAL_DAILY_LIMIT=3
 TS_AUTHKEY=unused-the-tailscale-service-is-not-started
 JACOB_DATA_DIR=$tmp/data
 JACOB_BACKUP_HOST_DIR=$tmp/backups
@@ -184,6 +186,8 @@ auth_cfg=$(curl -fsS --max-time 10 "$base/api/v1/auth-config")
   fail "wrong token was not 401"
 [[ $(status_of -X POST -H "Authorization: Bearer $unverified_token" "$base/api/v1/session") == 403 ]] ||
   fail "unverified email was not 403"
+[[ $(compose exec -T jacob printenv JACOB_CLASSIFY_GLOBAL_DAILY_LIMIT) == 3 ]] ||
+  fail "global classification limit was not passed through"
 session_out=$(curl -fsS --max-time 10 -X POST -H "Authorization: Bearer $token" "$base/api/v1/session")
 [[ $(json 'd["ledger"]' <<<"$session_out") == "$personal_ledger" ]] || fail "session ledger mismatch"
 

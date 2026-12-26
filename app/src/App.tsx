@@ -23,6 +23,7 @@ function shortStatus(state: SyncState): string {
     not_configured: '',
     unauthorized: t('Not synced: sign in again', '尚未同步：請重新登入'),
     unverified_email: t('Not synced: email not verified', '尚未同步：信箱尚未驗證'),
+    busy: t('Not synced: server busy', '尚未同步：伺服器忙碌中'),
     wrong_ledger: t('Not synced: wrong ledger', '尚未同步：帳本不符'),
     forbidden_origin: t('Not synced: server refused', '尚未同步：伺服器拒絕連線'),
     unreachable: t('Not synced: server unreachable', '尚未同步：無法連上伺服器'),
@@ -72,7 +73,7 @@ export default function App() {
       if (document.visibilityState === 'visible') run()
     }
     const retry = window.setInterval(() => {
-      if (getSnapshot().error === 'unreachable') visible()
+      if (['unreachable', 'busy'].includes(getSnapshot().error ?? '')) visible()
     }, 30_000)
     run()
     document.addEventListener('visibilitychange', visible)

@@ -1,6 +1,6 @@
 # Sync
 
-Each ledger has its own rows, server ID and cursor. Multiple phones may pair to the same ledger with separate device codes.
+Each ledger has its own rows, server ID and cursor. Multiple phones may sync the same ledger by signing in to the same Firebase account.
 Code lives in `server/jacob/sync.py`, `app/src/lib/sync.ts` and `app/src/lib/merge.ts`.
 
 ## Rows
@@ -22,21 +22,22 @@ local date. A changed row gets `updated_at = max(now, old + 1 ms)`.
 
 ## Request
 
-`POST /api/v1/sync` uses `Authorization: Bearer <device-code>` and `X-Jacob-Ledger: <paired-ledger>`.
-The session route returns the authenticated ledger ID during pairing.
+`POST /api/v1/sync` uses `Authorization: Bearer <firebase-id-token>` and `X-Jacob-Ledger: <ledger-id>`.
+The session route returns the authenticated ledger ID during sign-in.
 
 ```
 {since: int|null, server_id: string|null, changes: {entries: [...], item_mappings: [...]}}
--> {cursor, server_id, full_resync, changes: {entries, item_mappings}, categories}
+-> {cursor, server_id, full_resync, has_more, changes: {entries, item_mappings}, categories}
 ```
 
-- The cursor is a change counter on the server, not a time. `since: null` returns everything.
-- The answer has every row changed after `since`, plus the stored winner of any pushed row that lost.
+- The cursor is a change counter on the server. `since: null` starts a full pull. Each page contains up to 200 changes across entries and mappings, plus any conflict winners from that push. Continue with the returned `cursor` and `server_id` while `has_more` is true.
 - `full_resync` is true when `server_id` differs or `since` is ahead of the server (database replaced or
   restored). The phone then marks all its rows dirty and sends them again, once per run. A snapshot rollback or hand
   copy keeps `server_id`: see the [warning](operations.md#restore).
 - At most 1000 rows per list (the app sends 500) and 5 MB. One invalid row fails the whole push with 422.
   Limits: item 500 characters, category 100, dedupe_key 200.
+- Create and update timestamps may be up to five minutes ahead of server time. The latest expense date is 1,830 days ahead of the server's UTC date. Invalid dates leave the batch unsynced.
+- `429` means the write limit was reached. Try again after the `Retry-After` interval. `507` means ledger storage or the ledger count limit is full.
 
 ## When the app syncs
 

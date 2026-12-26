@@ -80,6 +80,19 @@ body {
 /* Keeps focused controls clear of the tab bar. */
 html {
   scroll-padding-bottom: calc(var(--tabs) + env(safe-area-inset-bottom) + 16px);
+  scrollbar-gutter: stable;
+}
+
+html.edit-sheet-open,
+html:has(.sheet:modal) {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+html.edit-sheet-open body {
+  position: fixed;
+  inset: var(--edit-scroll-top, 0px) 0 0;
+  overflow: hidden;
 }
 
 main {
@@ -357,7 +370,7 @@ input.num {
 
 .entry-box {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) fit-content(45%);
   gap: var(--wall);
 }
 
@@ -395,21 +408,29 @@ input.num {
   border-bottom-left-radius: var(--round);
 }
 
+.entry-box .chips label {
+  min-width: 0;
+  text-align: center;
+}
+
 .date-field {
   position: relative;
   display: grid;
   place-items: center;
   min-width: 104px;
+  padding-block: 4px;
   padding-inline: 12px;
   font-weight: 600;
-  white-space: nowrap;
+  text-align: center;
   border-bottom-right-radius: var(--round);
 }
 
 .date-field input {
   position: absolute;
   inset: 0;
+  min-height: 0;
   height: 100%;
+  padding: 0;
   opacity: 0;
   cursor: pointer;
 }
@@ -419,6 +440,8 @@ input.num {
   inset: 0;
   width: 100%;
   height: 100%;
+  margin: 0;
+  padding: 0;
   cursor: pointer;
 }
 

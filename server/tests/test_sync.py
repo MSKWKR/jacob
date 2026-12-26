@@ -1,9 +1,12 @@
 from contextlib import closing
+from datetime import UTC, datetime, timedelta
 
+import pytest
 from fastapi.testclient import TestClient
 
 from jacob import db
 from jacob.main import create_app
+from jacob.sync import PULL_PAGE_SIZE
 from tests.conftest import AUTH, NEW, NEWEST, OLD, body, entry, mapping, sync
 
 
@@ -35,6 +38,48 @@ def test_tombstone_syncs(client):
     result = sync(client, [deleted], since=cursor)
     assert result["changes"]["entries"] == [deleted]
     assert client.get("/api/v1/summary", params={"month": "2026-01"}).json()["count"] == 0
+
+
+@pytest.mark.parametrize("change", ["tombstone", "mapping"])
+def test_future_push_is_atomic(client, change):
+    saved = entry()
+    cursor = sync(client, [saved])["cursor"]
+    future = (datetime.now(UTC) + timedelta(days=1)).isoformat(timespec="milliseconds")
+    future = future.replace("+00:00", "Z")
+    rows = [entry()]
+    mappings = []
+    if change == "tombstone":
+        rows.append({**saved, "deleted": 1, "updated_at": future})
+    else:
+        mappings.append(mapping(updated_at=future))
+    response = client.post("/api/v1/sync", json=body(rows, mappings, since=cursor))
+    assert response.status_code == 422
+    result = sync(client)
+    assert result["cursor"] == cursor
+    assert result["changes"] == {"entries": [saved], "item_mappings": []}
+
+
+def test_pages_share_one_cursor_and_keep_conflict_winners(client):
+    rows = [entry(deleted=1, updated_at=NEW) for _ in range(PULL_PAGE_SIZE + 1)]
+    original = sync(client, rows[:1], [mapping()])
+    sync(client, rows[1:], [mapping(item="tea")], since=original["cursor"])
+
+    page = sync(client, since=0, server_id="previous-database")
+    assert page["full_resync"] and page["has_more"]
+    assert page["cursor"] == PULL_PAGE_SIZE
+    assert page["changes"]["entries"] == rows[: PULL_PAGE_SIZE - 1]
+    assert page["changes"]["item_mappings"] == [mapping()]
+
+    page = sync(
+        client,
+        entries=[{**rows[0], "updated_at": OLD}],
+        since=page["cursor"],
+        server_id=page["server_id"],
+    )
+    assert not page["full_resync"] and not page["has_more"]
+    assert page["cursor"] == len(rows) + 2
+    assert page["changes"]["entries"] == [*rows[PULL_PAGE_SIZE - 1 :], rows[0]]
+    assert page["changes"]["item_mappings"] == [mapping(item="tea")]
 
 
 def test_losing_push_returns_the_old_winner(client):

@@ -1,6 +1,6 @@
 # Setup
 
-Production is a TrueNAS custom app. It serves the app and its API together over Tailscale. Each verified Firebase account gets a private ledger automatically. After signing in, the home screen app works offline and syncs when it can reach the server again.
+Production is a TrueNAS custom app. Tailscale controls who can reach the app and its API. Each verified Firebase account with Tailscale access gets a private ledger automatically. After signing in, the home screen app works offline and syncs when it can reach the server again.
 
 ## Firebase
 
@@ -19,12 +19,12 @@ Production is a TrueNAS custom app. It serves the app and its API together over 
    ```
 
 2. Enable MagicDNS and HTTPS certificates in Tailscale. Create an enrollment key for the JACOB node.
-3. Save a private copy of [the YAML template](../deploy/truenas.example.yaml) as `truenas.yaml`, restrict permissions (`chmod 600 truenas.yaml`), and fill in `JACOB_FIREBASE_PROJECT_ID`, `JACOB_FIREBASE_API_KEY`, and `TS_AUTHKEY`. After Tailscale enrolls on first start (`TS_AUTH_ONCE: "true"`), you can remove `TS_AUTHKEY` from the deployed YAML.
-4. Optional. Leave `JACOB_OPENROUTER_API_KEY` empty to classify manually. If you enable Jev, tell each user that the server sends unmatched item text and amounts to OpenRouter. Set a credit limit on its key. JACOB also limits calls per ledger per day.
+3. Save a private copy of [the YAML template](../deploy/truenas.example.yaml) as `truenas.yaml` and restrict permissions (`chmod 600 truenas.yaml`). Fill in `JACOB_FIREBASE_PROJECT_ID`, `JACOB_FIREBASE_API_KEY`, and `TS_AUTHKEY`. After Tailscale enrolls on first start, you can remove `TS_AUTHKEY` from the deployed YAML.
+4. Optional. Leave `JACOB_OPENROUTER_API_KEY` empty to classify manually. If you enable Jev, tell each user that the server sends unmatched item text and amounts to OpenRouter. Set a credit limit on its key. JACOB also applies daily per-ledger and global limits.
 5. In Apps, install via YAML, name the app `jacob`, and paste the filled-in YAML. Check that the app and its Tailscale service become healthy. Open the JACOB node's HTTPS address with Tailscale on.
 6. Share the **jacob** machine with each family member using their own Tailscale account, as with SHOKU.
 
-The template uses `mskwkr/jacob:latest` for the app and backup services. Update the image through TrueNAS. Keep the data and backup directories across updates. See [Operations](operations.md) for backup and restore.
+Replace the template's `sha256:REPLACE_WITH_PUBLISHED_DIGEST` placeholder with the digest from the release's GitHub Actions summary. Both services use that image. To update an existing installation, set both image references to the new digest and redeploy in TrueNAS. Keep the data and backup directories across updates. See [Operations](operations.md) for backup and restore.
 
 ## Each phone
 
@@ -41,7 +41,7 @@ To switch accounts on a device, open **Settings → Account → Sign out** (whic
 
 ## Compose development or self-hosting
 
-Use `compose.yaml` with `.env.example`. Set `JACOB_FIREBASE_PROJECT_ID`, `JACOB_FIREBASE_API_KEY`, and `TS_AUTHKEY`, and prepare the two configured host directories with uid and gid 10001. Use `docker compose up -d --build` for a local build or set `JACOB_IMAGE=mskwkr/jacob:latest` and use `docker compose up -d --no-build` for the published image.
+Use `compose.yaml` with `.env.example`. Set `JACOB_FIREBASE_PROJECT_ID`, `JACOB_FIREBASE_API_KEY`, and `TS_AUTHKEY`, and prepare the two configured host directories with uid and gid 10001. Use `docker compose up -d --build` for a local build. For a published image, set `JACOB_IMAGE` to its digest reference and use `docker compose up -d --no-build`.
 
 ## Imports
 

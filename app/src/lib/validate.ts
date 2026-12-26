@@ -46,6 +46,11 @@ export function isValidDate(value: unknown): value is string {
   return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value)
 }
 
+export function isExpenseDate(value: unknown): value is string {
+  const latest = new Date(Date.now() + 5 * 366 * 86_400_000).toISOString().slice(0, 10)
+  return isValidDate(value) && value <= latest
+}
+
 export function isTimestamp(value: unknown): value is string {
   if (
     typeof value !== 'string' ||

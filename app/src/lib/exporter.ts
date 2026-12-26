@@ -2,7 +2,7 @@ import { localToday, nowIso } from './dates'
 import { db } from './db'
 import { entryBeats, mappingBeats, pickEntry, pickMapping } from './merge'
 import type { Entry, ItemMapping } from './types'
-import { isEntry, isMapping, isRecord } from './validate'
+import { isEntry, isExpenseDate, isMapping, isRecord } from './validate'
 
 /** Everything, tombstones included, so it can restore a wiped phone. */
 export async function exportJson(): Promise<File> {
@@ -87,9 +87,12 @@ function parseExport(text: string): { entries: Entry[]; item_mappings: ItemMappi
   if (!Array.isArray(entries) || !Array.isArray(item_mappings)) {
     throw new Error('The export is missing its rows.')
   }
-  const badEntry = entries.findIndex((row) => !isEntry(row))
+  const latest = new Date(Date.now() + 5 * 60_000).toISOString()
+  const badEntry = entries.findIndex((row) =>
+    !isEntry(row) || row.updated_at > latest || row.created_at > latest || !isExpenseDate(row.occurred_on),
+  )
   if (badEntry >= 0) throw new Error(`Entry ${badEntry + 1} in the file is invalid.`)
-  const badMapping = item_mappings.findIndex((row) => !isMapping(row))
+  const badMapping = item_mappings.findIndex((row) => !isMapping(row) || row.updated_at > latest)
   if (badMapping >= 0) throw new Error(`Item mapping ${badMapping + 1} in the file is invalid.`)
   return { entries: entries as Entry[], item_mappings: item_mappings as ItemMapping[] }
 }

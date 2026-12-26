@@ -2,7 +2,9 @@
 
 import asyncio
 import logging
+import time
 import traceback
+from collections import OrderedDict
 from collections.abc import Awaitable, Callable
 
 from starlette.responses import JSONResponse
@@ -16,10 +18,16 @@ BODY_TIMEOUT_SECONDS = 15.0
 _API = "/api/"
 _PUBLIC_API = {("GET", "/api/v1/auth-config")}
 _BODYLESS_METHODS = {"GET", "HEAD", "OPTIONS"}
+_LIMITED_WRITES = {"/api/v1/session", "/api/v1/sync"}
+_WRITE_BURST = 40
+_WRITES_PER_SECOND = 2
+_MAX_CONCURRENT_WRITES = 4
+_MAX_RATE_BUCKETS = 2048
 _SECURITY_HEADERS = (
     (b"x-content-type-options", b"nosniff"),
     (b"x-frame-options", b"DENY"),
     (b"referrer-policy", b"no-referrer"),
+    (b"permissions-policy", b"camera=(), geolocation=(), microphone=(self)"),
 )
 
 TokenVerifier = Callable[[str], Awaitable[VerifiedUser]]
@@ -31,13 +39,13 @@ class Guard:
         app,
         *,
         verify_token: TokenVerifier,
-        allowed_emails: frozenset[str] = frozenset(),
         max_body: int = MAX_BODY,
     ):
         self.app = app
         self.verify_token = verify_token
-        self.allowed_emails = allowed_emails
         self.max_body = max_body
+        self.write_buckets: OrderedDict[str, tuple[float, float]] = OrderedDict()
+        self.writing: set[str] = set()
 
     async def __call__(self, scope, receive, send):
         if scope["type"] == "lifespan":
@@ -80,9 +88,6 @@ class Guard:
                     {"WWW-Authenticate": "Bearer"},
                 )
                 return
-            if self.allowed_emails and user.email.lower() not in self.allowed_emails:
-                await _error(403, "Account not allowed", scope, receive, send)
-                return
             if (
                 scope["path"] != "/api/v1/session"
                 and _header(headers, b"x-jacob-ledger") != user.ledger.encode()
@@ -94,6 +99,35 @@ class Guard:
             state["email"] = user.email
             state["uid"] = user.uid
 
+            if scope["method"] == "POST" and scope["path"] in _LIMITED_WRITES:
+                if (
+                    user.uid in self.writing
+                    or len(self.writing) >= _MAX_CONCURRENT_WRITES
+                    or not self._take_write(user.uid)
+                ):
+                    await _error(429, "Sync rate limit", scope, receive, send, {"Retry-After": "1"})
+                    return
+                self.writing.add(user.uid)
+                try:
+                    await self._serve(scope, receive, send, no_store)
+                finally:
+                    self.writing.remove(user.uid)
+                return
+
+        await self._serve(scope, receive, send, no_store)
+
+    def _take_write(self, uid: str) -> bool:
+        now = time.monotonic()
+        available, previous = self.write_buckets.pop(uid, (_WRITE_BURST, now))
+        available = min(_WRITE_BURST, available + (now - previous) * _WRITES_PER_SECOND)
+        accepted = available >= 1
+        self.write_buckets[uid] = (available - int(accepted), now)
+        if len(self.write_buckets) > _MAX_RATE_BUCKETS:
+            self.write_buckets.popitem(last=False)
+        return accepted
+
+    async def _serve(self, scope, receive, send, no_store: bool):
+        headers = scope["headers"]
         method = scope["method"]
         if method in _BODYLESS_METHODS:
             content_length = _header(headers, b"content-length")
@@ -102,9 +136,10 @@ class Guard:
                 return
             next_receive = receive
         else:
+            limit = self.max_body if scope["path"] == "/api/v1/sync" else 16 * 1024
             try:
                 body = await asyncio.wait_for(
-                    self._read_body(headers, receive), timeout=BODY_TIMEOUT_SECONDS
+                    self._read_body(headers, receive, limit), timeout=BODY_TIMEOUT_SECONDS
                 )
             except TimeoutError:
                 await _error(408, "Request timeout", scope, receive, send)
@@ -155,10 +190,10 @@ class Guard:
             if not started:
                 await _error(500, "Internal server error", scope, receive, send)
 
-    async def _read_body(self, headers, receive) -> bytes | None:
+    async def _read_body(self, headers, receive, limit: int) -> bytes | None:
         """Read the whole body, or return None as soon as it is known to exceed the limit."""
         for name, value in headers:
-            if name == b"content-length" and value.isdigit() and int(value) > self.max_body:
+            if name == b"content-length" and value.isdigit() and int(value) > limit:
                 return None
         body = bytearray()
         while True:
@@ -166,7 +201,7 @@ class Guard:
             if message["type"] != "http.request":
                 return bytes(body)
             body += message.get("body", b"")
-            if len(body) > self.max_body:
+            if len(body) > limit:
                 return None
             if not message.get("more_body", False):
                 return bytes(body)
@@ -213,9 +248,7 @@ def _same_origin(headers) -> bool:
 
 async def _error(status, detail, scope, receive, send, headers=None):
     merged = {
-        "X-Content-Type-Options": "nosniff",
-        "X-Frame-Options": "DENY",
-        "Referrer-Policy": "no-referrer",
+        **{key.decode(): value.decode() for key, value in _SECURITY_HEADERS},
         "Cache-Control": "no-store",
         **(headers or {}),
     }

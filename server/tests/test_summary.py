@@ -2,14 +2,14 @@ import json
 
 import pytest
 
-from tests.conftest import REPO, sync
+from tests.conftest import OLD, REPO, sync
 
 CASES = json.loads((REPO / "shared" / "summary_cases.json").read_text(encoding="utf-8"))
 
 
 @pytest.mark.parametrize("case", CASES, ids=[case["name"] for case in CASES])
 def test_shared_case(client, case):
-    sync(client, case["entries"])
+    sync(client, [{**row, "created_at": OLD, "updated_at": OLD} for row in case["entries"]])
     response = client.get("/api/v1/summary", params={"month": case["month"]})
     assert response.status_code == 200
     assert response.json() == case["expected"]

@@ -11,6 +11,13 @@ import { FakeFirebase, ledgerIdForUid } from './firebase'
 
 const SERVER_DIR = fileURLToPath(new URL('../../server', import.meta.url))
 
+interface SyncPage {
+  cursor: number
+  server_id: string
+  has_more: boolean
+  changes: { entries: Entry[]; item_mappings: ItemMapping[] }
+}
+
 async function freePort(): Promise<number> {
   const probe = createServer()
   await new Promise<void>((resolve) => probe.listen(0, '127.0.0.1', resolve))
@@ -73,6 +80,7 @@ export class ApiServer {
           JACOB_FIREBASE_PROJECT_ID: this.firebase.projectId,
           JACOB_FIREBASE_API_KEY: this.firebase.apiKey,
           JACOB_FIREBASE_JWKS_URL: this.firebase.jwksUrl,
+          JACOB_ALLOW_CUSTOM_ENDPOINTS: 'true',
           JACOB_APP_DIR: APP_DIR,
           JACOB_LEDGER_DIR: join(this.dir, 'ledgers'),
           JACOB_OPENROUTER_API_KEY: 'fake-key',
@@ -142,14 +150,22 @@ export class ApiServer {
 
   /** Everything the server holds, tombstones included. */
   async rows(): Promise<{ entries: Entry[]; item_mappings: ItemMapping[] }> {
-    const { changes } = await this.request<{
-      changes: { entries: Entry[]; item_mappings: ItemMapping[] }
-    }>('/api/v1/sync', {
-      since: null,
-      server_id: null,
-      changes: { entries: [], item_mappings: [] },
-    })
-    return changes
+    const entries: Entry[] = []
+    const item_mappings: ItemMapping[] = []
+    let since: number | null = null
+    let server_id: string | null = null
+    for (;;) {
+      const page: SyncPage = await this.request('/api/v1/sync', {
+        since,
+        server_id,
+        changes: { entries: [], item_mappings: [] },
+      })
+      entries.push(...page.changes.entries)
+      item_mappings.push(...page.changes.item_mappings)
+      if (!page.has_more) return { entries, item_mappings }
+      since = page.cursor
+      server_id = page.server_id
+    }
   }
 
   /** The server's entries in a stable order, reduced to the fields asked for. */

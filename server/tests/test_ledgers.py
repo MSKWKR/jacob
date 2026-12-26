@@ -104,16 +104,30 @@ def test_restore_refuses_a_backup_from_another_ledger(make_settings):
         backup.restore(settings.for_ledger(OTHER_LEDGER), personal)
 
 
-def test_allowed_emails_restricts_access(make_settings):
-    settings = make_settings(allowed_emails=f"  {EMAIL.upper()}  ")
-    verifier = make_test_verifier(settings.firebase_project_id)
+def test_ledger_count_cap_preserves_access_to_existing_ledger(make_settings):
+    settings = make_settings(max_ledgers=1)
     other_token = mint_token(uid=OTHER_UID, email=OTHER_EMAIL)
-    with TestClient(create_app(settings, verify_token=verifier.verify), headers=AUTH) as client:
+    with TestClient(create_app(settings), headers=AUTH) as client:
         assert client.post("/api/v1/session").status_code == 200
         denied = client.post("/api/v1/session", headers={"Authorization": f"Bearer {other_token}"})
-        assert denied.status_code == 403
-        assert denied.json() == {"detail": "Account not allowed"}
+        assert denied.status_code == 507
         assert not settings.for_ledger(OTHER_LEDGER).db_path.exists()
+        assert sync(client)["cursor"] == 0
+
+
+def test_write_rate_limit_is_per_account(make_settings, monkeypatch):
+    monkeypatch.setattr("jacob.auth._WRITE_BURST", 1)
+    monkeypatch.setattr("jacob.auth._WRITES_PER_SECOND", 0)
+    other_token = mint_token(uid=OTHER_UID, email=OTHER_EMAIL)
+    with TestClient(create_app(make_settings()), headers=AUTH) as client:
+        assert client.post("/api/v1/session").status_code == 200
+        assert client.post("/api/v1/sync", json=body()).status_code == 429
+        assert (
+            client.post(
+                "/api/v1/session", headers={"Authorization": f"Bearer {other_token}"}
+            ).status_code
+            == 200
+        )
 
 
 def test_global_classify_limit_caps_across_ledgers(make_settings, monkeypatch):
@@ -132,6 +146,7 @@ def test_global_classify_limit_caps_across_ledgers(make_settings, monkeypatch):
     with TestClient(create_app(settings, verify_token=verifier.verify), headers=AUTH) as client:
         first = client.post("/api/v1/classify", json={"item": "noodles", "amount": 80}).json()
         assert first["status"] == "ok"
+    with TestClient(create_app(settings, verify_token=verifier.verify), headers=AUTH) as client:
         second = client.post(
             "/api/v1/classify", headers=other, json={"item": "bento", "amount": 90}
         ).json()
