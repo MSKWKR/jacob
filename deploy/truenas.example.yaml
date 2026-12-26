@@ -30,7 +30,7 @@ services:
       JACOB_LEDGER_MAX_MIB: "64"
       # Optional. Add an OpenRouter key to enable Jev categorization and photo identification.
       JACOB_OPENROUTER_API_KEY: ""
-      JACOB_VISION_MODEL: "anthropic/claude-haiku-5.5"
+      JACOB_VISION_MODEL: "deepseek/deepseek-v4.1-flash-1214"
       JACOB_CLASSIFY_DAILY_LIMIT: "50"
       JACOB_CLASSIFY_GLOBAL_DAILY_LIMIT: "200"
       JACOB_PHOTO_DAILY_LIMIT: "30"

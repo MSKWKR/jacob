@@ -65,7 +65,7 @@ def test_identifies_jpeg_and_sends_privacy_and_fast_params(client, openrouter, s
     request = openrouter.calls[0].request
     assert request.headers["authorization"] == "Bearer sk-test-secret"
     sent = json.loads(request.content)
-    assert sent["model"] == "anthropic/claude-haiku-5.5"
+    assert sent["model"] == "deepseek/deepseek-v4.1-flash-1214"
     assert sent["max_tokens"] == 1024
     assert sent["reasoning"] == {"effort": "low"}
     assert sent["provider"] == {"require_parameters": True, "data_collection": "deny"}

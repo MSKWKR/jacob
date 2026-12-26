@@ -81,7 +81,7 @@ class Settings(StorageSettings):
     openrouter_api_key: SecretStr = SecretStr("")
     model: str = "typesafe/jev-1.16"
     decisions_url: str = _DEFAULT_DECISIONS_URL
-    vision_model: str = "anthropic/claude-haiku-5.5"
+    vision_model: str = "deepseek/deepseek-v4.1-flash-1214"
     chat_completions_url: str = _DEFAULT_CHAT_COMPLETIONS_URL
     confidence_threshold: float = Field(0.8, ge=0, le=1)
     classify_timeout_seconds: float = Field(10, gt=0, le=120)
