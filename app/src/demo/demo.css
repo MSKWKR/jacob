@@ -134,47 +134,76 @@ main {
   background: var(--rice);
   box-shadow: 0 2px 4px #18261404;
 }
-.landscape {
+.spending-card {
+  --base: light-dark(#ffca4b, #16523f);
+  --highlight: light-dark(#fff1bd, #33745e);
+  --rim: light-dark(#ffffffa8, #ffffff38);
   container-type: inline-size;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
   width: 100%;
   min-height: 258px;
   aspect-ratio: 3;
-  background: #ffe192 url('./taipei.webp') center / 100% 100% no-repeat;
   border-radius: 20px;
-  color: #133f32;
+  background: linear-gradient(115deg, var(--highlight), var(--base) 85%);
+  box-shadow: inset 0 1px 1px var(--rim), inset 0 0 0 1px #6143000c;
+  color: light-dark(#17382e, #f5fcf8);
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   justify-content: center;
-  padding-bottom: 3%;
+  padding-inline: 5%;
 }
-.landscape > * { margin-left: 5.2%; }
-.landscape h2 { font-weight: 550; font-size: clamp(1rem, 2.9cqw, 1.375rem); letter-spacing: -.015em; }
+
+/* Two curved edges catch the light, leaving the amount on an even surface. */
+.spending-card::before,
+.spending-card::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  width: 92%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  box-shadow: inset 1px 1px 2px var(--rim), -6px -4px 24px #49360009;
+  background: linear-gradient(130deg, #ffffff50 5%, transparent 40%);
+}
+.spending-card::before { left: 45%; top: 2%; }
+.spending-card::after { left: 68%; top: -42%; }
+.spending-card h2 { font-weight: 550; font-size: clamp(1rem, 3cqw, 1.375rem); letter-spacing: -.015em; }
 .spent {
   display: flex;
   align-items: baseline;
   gap: .14em;
-  margin-block: .05em .35em;
-  font-size: 8.6cqw;
+  margin: .06em 0 .35em;
+  font-size: 9.6cqw;
   font-weight: 700;
   letter-spacing: -.045em;
   line-height: 1.1;
-  max-width: 46%;
 }
 .spent span { font-size: .5em; letter-spacing: -.025em; font-weight: 600; }
-.spent[data-long=true] { font-size: 4.6cqw; margin-block: .3em .6em; }
-.landscape button {
+.spent[data-long=true] { font-size: 7cqw; margin-block: .3em .6em; }
+.spending-card button {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px 14px;
-  min-height: 38px;
+  padding: 8px 16px;
+  min-height: 40px;
   border-radius: 24px;
-  background: #fff9e2bd;
+  background: light-dark(#ffffff61, #ffffff14);
+  box-shadow: inset 0 1px 1px var(--rim), inset 0 0 0 1px #ffffff36, 0 2px 6px #25230412;
+  backdrop-filter: blur(14px) saturate(130%);
   font-size: .9375rem;
 }
-.landscape button .icon { width: 17px; height: 17px; stroke-width: 2; }
-.landscape button:hover:not(:disabled), .landscape button:active:not(:disabled) { background: #fff9e2; }
+.spending-card button .icon { width: 17px; height: 17px; stroke-width: 2; }
+.spending-card button:hover:not(:disabled),
+.spending-card button:active:not(:disabled) { background: light-dark(#ffffff96, #ffffff28); }
+
+@media (prefers-reduced-transparency: reduce) {
+  .spending-card button { backdrop-filter: none; background: var(--rice); color: var(--ink); }
+  .spending-card button:hover:not(:disabled),
+  .spending-card button:active:not(:disabled) { background: var(--field); }
+}
 
 /* The date and capture controls use native pickers. */
 .entry-form {
@@ -414,7 +443,7 @@ main {
 @media (max-width: 1080px) {
   :root { --max: 96vw; --space: 20px; }
   .tabs-track { gap: 12px; }
-  .landscape { min-height: auto; aspect-ratio: 2.8; }
+  .spending-card { min-height: auto; aspect-ratio: 2.8; }
 }
 @media (max-width: 880px) {
   :root { --max: 680px; --space: 16px; }
@@ -439,7 +468,7 @@ main {
   .dashboard, .overview, .preferences { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; }
   .entry-tools { display: contents; }
   .breakdown { grid-row: 4; }
-  .landscape { aspect-ratio: 3; }
+  .spending-card { aspect-ratio: 3; }
   .entry-form { row-gap: 12px; }
   .chips label > span { min-height: 44px; }
   .entry-box { gap: 12px; }
@@ -453,13 +482,13 @@ main {
   .tools button:first-child { margin-right: 4px; }
   .tools .icon-button::before { left: -4px; }
   h2, .lid .hero-label, .lid h2 { font-size: 1.1875rem; }
-  .landscape, .lid, .plate, .ledger, .breakdown, .preferences section { border-radius: 16px; }
-  .landscape { aspect-ratio: 2.6; }
+  .spending-card, .lid, .plate, .ledger, .breakdown, .preferences section { border-radius: 16px; }
+  .spending-card { aspect-ratio: 2.6; min-height: 132px; }
   .entry-box { gap: 10px; }
   .entry-box .primary, .date-field, #entry-text { min-height: 44px; }
-  .landscape button { font-size: .8125rem; padding: 6px 10px; min-height: 32px; gap: 4px; }
-  .landscape button .icon { width: 14px; }
-  .spent { font-size: 9.2cqw; margin-block: .06em .25em; }
+  .spending-card button { font-size: .8125rem; padding: 6px 10px; min-height: 32px; gap: 4px; }
+  .spending-card button .icon { width: 14px; }
+  .spent { font-size: 11cqw; margin-block: .06em .25em; }
   .ledger { padding-top: 12px; }
   .ledger .section-head { margin-bottom: 12px; gap: 4px; }
   .filter { border: none; padding-inline: 8px; }
@@ -487,7 +516,7 @@ main {
   .tools button:first-child .icon, .date-field .icon:last-child { display: none; }
   .chips .icon { width: 14px; }
   .chips label > span { font-size: .8125rem; gap: 4px; }
-  .landscape h2 { font-size: .875rem; }
+  .spending-card h2 { font-size: .875rem; }
   .breakdown li { gap: 6px; font-size: .875rem; }
   .entry-row > .num, .entry-row .item { font-size: .9375rem; }
   .totals li { grid-template-columns: 32px minmax(0, 1fr) auto auto; }

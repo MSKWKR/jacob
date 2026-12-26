@@ -64,12 +64,10 @@ export function Dashboard({ today, onSummary }: {
     async () => summarize(await entriesForMonth(month), month),
     [month],
   )
-
-
   const amount = summary && formatAmount(summary.total)
   return (
     <div className="dashboard">
-      <section className="landscape">
+      <section className="spending-card">
         <h2>{t('Spent this month', '本月支出')}</h2>
         <p className="spent" data-long={(amount?.length ?? 0) > 7}>
           <span>NT$</span>{amount}

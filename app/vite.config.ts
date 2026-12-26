@@ -61,7 +61,7 @@ export default defineConfig(({ mode }) => ({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,png,webp,woff2,webmanifest}'],
+        globPatterns: ['**/*.{js,css,html,png,woff2,webmanifest}'],
         navigateFallbackDenylist: [/^\/(api\/|health$)/],
       },
     }),
