@@ -31,6 +31,7 @@ from tests.fake_firebase import (
 __all__ = [
     "API_KEY",
     "AUTH",
+    "CHAT_COMPLETIONS_URL",
     "DECISIONS_URL",
     "EMAIL",
     "LEDGER",
@@ -57,6 +58,7 @@ __all__ = [
 REPO = Path(__file__).resolve().parents[2]
 ORIGIN = "http://testserver"
 DECISIONS_URL = "https://jev.test/api/v1/decisions"
+CHAT_COMPLETIONS_URL = "https://jev.test/api/v1/chat/completions"
 OLD = "2026-01-01T00:00:00.000Z"
 NEW = "2026-01-02T00:00:00.000Z"
 NEWEST = "2026-01-03T00:00:00.000Z"
@@ -96,6 +98,7 @@ def make_settings(tmp_path):
             "allow_custom_endpoints": True,
             "openrouter_api_key": "sk-test-secret",
             "decisions_url": DECISIONS_URL,
+            "chat_completions_url": CHAT_COMPLETIONS_URL,
             "db_path": tmp_path / "data" / "jacob.db",
             "categories_file": REPO / "config" / "categories.json",
         }

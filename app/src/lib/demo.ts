@@ -55,5 +55,8 @@ export function demoResponse(path: string, body: unknown): unknown {
     case '/api/v1/classify':
       return { status: 'needs_review', category: 'Other', confidence: 0.5, source: 'jev' }
   }
+  if (path.startsWith('/api/v1/photo-identify')) {
+    return { status: 'named', name: path.includes('locale=en') ? 'Chicken Bento' : '雞腿便當' }
+  }
   throw new Error('Unknown demo request')
 }

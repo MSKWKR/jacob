@@ -22,6 +22,7 @@ _DEFAULT_FIREBASE_JWKS_URL = (
     "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com"
 )
 _DEFAULT_DECISIONS_URL = "https://openrouter.ai/api/v1/decisions"
+_DEFAULT_CHAT_COMPLETIONS_URL = "https://openrouter.ai/api/v1/chat/completions"
 _PLACEHOLDERS = {"fill_in", "change-me", "changeme", "your-project-id", "your-api-key"}
 
 
@@ -80,10 +81,15 @@ class Settings(StorageSettings):
     openrouter_api_key: SecretStr = SecretStr("")
     model: str = "typesafe/jev-1.16"
     decisions_url: str = _DEFAULT_DECISIONS_URL
+    vision_model: str = "deepseek/deepseek-v4.1-flash-1214"
+    chat_completions_url: str = _DEFAULT_CHAT_COMPLETIONS_URL
     confidence_threshold: float = Field(0.8, ge=0, le=1)
     classify_timeout_seconds: float = Field(10, gt=0, le=120)
     classify_daily_limit: int = Field(50, ge=0, le=1000)
     classify_global_daily_limit: int = Field(200, ge=0, le=10000)
+    photo_timeout_seconds: float = Field(15, gt=0, le=120)
+    photo_daily_limit: int = Field(30, ge=0, le=1000)
+    photo_global_daily_limit: int = Field(100, ge=0, le=10000)
     categories_file: Path = _DEFAULT_CATEGORIES
 
     @property
@@ -99,6 +105,7 @@ class Settings(StorageSettings):
         if not self.allow_custom_endpoints and (
             self.firebase_jwks_url != _DEFAULT_FIREBASE_JWKS_URL
             or self.decisions_url != _DEFAULT_DECISIONS_URL
+            or self.chat_completions_url != _DEFAULT_CHAT_COMPLETIONS_URL
         ):
             raise ValueError("Custom endpoints require JACOB_ALLOW_CUSTOM_ENDPOINTS")
         return self

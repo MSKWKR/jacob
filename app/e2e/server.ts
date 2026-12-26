@@ -85,6 +85,7 @@ export class ApiServer {
           JACOB_LEDGER_DIR: join(this.dir, 'ledgers'),
           JACOB_OPENROUTER_API_KEY: 'fake-key',
           JACOB_DECISIONS_URL: `http://127.0.0.1:${FAKE_JEV_PORT}/api/v1/decisions`,
+          JACOB_CHAT_COMPLETIONS_URL: `http://127.0.0.1:${FAKE_JEV_PORT}/api/v1/chat/completions`,
         },
       },
     )

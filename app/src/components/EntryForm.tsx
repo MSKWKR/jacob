@@ -1,10 +1,11 @@
 import { t } from '../lib/locale'
-import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { localToday } from '../lib/dates'
 import { addEntry } from '../lib/entries'
 import { gsap, MOTION, prefersReducedMotion, useGSAP } from '../lib/motion'
 import { parseEntry } from '../lib/parseEntry'
+import { identifyPhoto, shrinkPhoto, type PhotoState } from '../lib/photo'
 import { getSettings, saveSettings } from '../lib/settings'
 import { requestSync } from '../lib/sync'
 import type { PaymentMethod } from '../lib/types'
@@ -12,6 +13,7 @@ import { toFormError, type FormError } from './errors'
 import { FieldError } from './FieldError'
 import { formatAmount, formatDay } from './format'
 import { PaymentChips } from './PaymentChips'
+import { PhotoSheet } from './PhotoSheet'
 import { useCachedLiveQuery } from './useCachedLiveQuery'
 import { VoiceInput } from './VoiceInput'
 
@@ -23,13 +25,73 @@ export function EntryForm({ today, autoFocus }: { today: string; autoFocus: bool
   const [error, setError] = useState<FormError | null>(null)
   const [missing, setMissing] = useState(false)
   const [added, setAdded] = useState('')
+  const [photo, setPhoto] = useState<{ turn: number; state: PhotoState } | null>(null)
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const busy = useRef(false)
   const currentText = useRef('')
+  const photoTurn = useRef(0)
+  const photoAbort = useRef<AbortController | null>(null)
+  const previewRef = useRef<string | null>(null)
+  const camera = useRef<HTMLInputElement>(null)
   const form = useRef<HTMLFormElement>(null)
   const box = useRef<HTMLDivElement>(null)
   const preview = useRef<HTMLParagraphElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const settings = useCachedLiveQuery('settings', getSettings)
+
+  function dropPreview() {
+    if (previewRef.current) {
+      URL.revokeObjectURL(previewRef.current)
+      previewRef.current = null
+    }
+    setPreviewUrl(null)
+  }
+
+  function closePhoto() {
+    photoTurn.current++
+    photoAbort.current?.abort()
+    photoAbort.current = null
+    dropPreview()
+    setPhoto(null)
+  }
+
+  useEffect(
+    () => () => {
+      photoAbort.current?.abort()
+      if (previewRef.current) {
+        URL.revokeObjectURL(previewRef.current)
+        previewRef.current = null
+      }
+    },
+    [],
+  )
+
+  async function handlePhoto(file: File) {
+    const turn = ++photoTurn.current
+    photoAbort.current?.abort()
+    const controller = new AbortController()
+    photoAbort.current = controller
+    dropPreview()
+    setPhoto({ turn, state: { status: 'looking' } })
+    setMissing(false)
+    setError(null)
+    setAdded('')
+    try {
+      const jpeg = await shrinkPhoto(file)
+      if (photoTurn.current !== turn) return
+      const url = URL.createObjectURL(jpeg)
+      previewRef.current = url
+      setPreviewUrl(url)
+      const result = await identifyPhoto(jpeg, controller.signal)
+      if (photoTurn.current !== turn) return
+      setPhoto({ turn, state: result })
+    } catch {
+      if (photoTurn.current !== turn) return
+      setPhoto({ turn, state: { status: 'broken' } })
+    } finally {
+      if (photoAbort.current === controller) photoAbort.current = null
+    }
+  }
 
   const { contextSafe } = useGSAP({ scope: form })
 
@@ -129,7 +191,8 @@ export function EntryForm({ today, autoFocus }: { today: string; autoFocus: bool
   }
 
   return (
-    <form ref={form} className="lid entry-form" onSubmit={submit} noValidate>
+    <>
+      <form ref={form} className="lid entry-form" onSubmit={submit} noValidate>
       <label htmlFor="entry-text" className="hero-label">
         {t('What did you buy?', '買了什麼？')}
       </label>
@@ -187,12 +250,30 @@ export function EntryForm({ today, autoFocus }: { today: string; autoFocus: bool
         )}
       </p>
       <VoiceInput
+        leading={
+          <button type="button" onClick={() => camera.current?.click()}>
+            {t('Photo', '拍照')}
+          </button>
+        }
         onDraft={(value) => {
           if (currentText.current !== text) return false
           fillDraft(value)
           return true
         }}
         onType={() => input.current?.focus()}
+      />
+      <input
+        ref={camera}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        aria-label={t('Take photo', '拍攝照片')}
+        hidden
+        onChange={(event) => {
+          const file = event.target.files?.[0]
+          event.target.value = ''
+          if (file) void handlePhoto(file)
+        }}
       />
       <p className="sr-only" role="status">
         {added || (missing ? t('No amount found. Type an item and a price.', '請輸入品項和金額。') : '')}
@@ -202,6 +283,24 @@ export function EntryForm({ today, autoFocus }: { today: string; autoFocus: bool
       <FieldError error={error} field={null} />
       <FieldError error={error} field="payment_method" />
       <FieldError error={error} field="occurred_on" />
-    </form>
+      </form>
+      {photo && (
+        <PhotoSheet
+          turn={photo.turn}
+          photo={photo.state}
+          previewUrl={previewUrl}
+          initialPayment={payment}
+          initialDate={date}
+          onRetake={() => camera.current?.click()}
+          onSaved={(summary, savedPayment) => {
+            setPicked(savedPayment)
+            setChosen(null)
+            setMissing(false)
+            setAdded(summary)
+          }}
+          onClose={closePhoto}
+        />
+      )}
+    </>
   )
 }

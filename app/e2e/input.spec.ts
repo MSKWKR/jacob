@@ -87,7 +87,7 @@ test('voice fills an editable draft with a spoken price', async ({ page, server 
   })
   await openApp(page)
   await connect(page, server)
-  await expect(page.getByRole('button', { name: 'Photo', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Photo', exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Voice', exact: true }).click()
   const draft = page.getByRole('textbox', { name: 'What did you buy?' })
   await expect(draft).toHaveValue('雞腿便當 90')
@@ -95,6 +95,44 @@ test('voice fills an editable draft with a spoken price', async ({ page, server 
   await draft.fill('雞腿便當 95')
   await page.getByRole('button', { name: 'Add', exact: true }).click()
   await expect(row(page, /雞腿便當 95/)).toBeVisible()
+})
+
+test('photo identifies an item, lets the user enter the amount, and Jev categorizes it without saving the photo', async ({
+  page,
+  server,
+}) => {
+  await openApp(page)
+  await connect(page, server)
+
+  // Generate a tiny real PNG in the browser so shrinkPhoto encodes it to JPEG via canvas.
+  const pngBase64 = await page.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 40
+    canvas.height = 30
+    const ctx = canvas.getContext('2d')!
+    ctx.fillStyle = '#ffc42e'
+    ctx.fillRect(0, 0, 40, 30)
+    return canvas.toDataURL('image/png').split(',')[1]!
+  })
+
+  await page.getByLabel('Take photo', { exact: true }).setInputFiles({
+    name: 'bento.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(pngBase64, 'base64'),
+  })
+
+  const dialog = page.getByRole('dialog', { name: 'Add from photo' })
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByText('Photos are not saved.')).toBeVisible()
+  await expect(dialog.getByLabel('Item', { exact: true })).toHaveValue('Chicken Bento')
+  await dialog.getByLabel('Amount', { exact: true }).fill('90')
+  await dialog.getByRole('button', { name: 'Add', exact: true }).click()
+  await expect(dialog).toBeHidden()
+
+  await expect(row(page, /Chicken Bento 90 Food/)).toBeVisible()
+  expect(await server.entries('item', 'amount', 'category')).toEqual([
+    { item: 'Chicken Bento', amount: 90, category: 'Food' },
+  ])
 })
 
 test('toggles light and dark mode and remembers the choice', async ({ page }) => {

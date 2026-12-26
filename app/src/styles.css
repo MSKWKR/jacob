@@ -1221,6 +1221,41 @@ div.entry-row {
   border-radius: calc(var(--chip-radius) + var(--wall));
 }
 
+.photo-summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  background: var(--field);
+  border-radius: 14px;
+}
+
+.photo-thumb {
+  width: 64px;
+  height: 64px;
+  flex-shrink: 0;
+  object-fit: cover;
+  border-radius: 10px;
+  background: var(--rice);
+}
+
+.photo-summary p {
+  margin: 0;
+}
+
+.photo-summary .meta {
+  margin-top: 4px;
+}
+
+.photo-status {
+  font-weight: 600;
+}
+
+.photo-status.looking {
+  animation: voice-breathe 1.6s ease-in-out infinite;
+}
+
 .delete {
   margin-top: 8px;
 }
@@ -1539,7 +1574,8 @@ div.entry-row {
     transition-duration: 0ms;
   }
 
-  .voice-input button[aria-pressed='true'] {
+  .voice-input button[aria-pressed='true'],
+  .photo-status.looking {
     animation: none;
   }
 
