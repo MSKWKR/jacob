@@ -1,4 +1,3 @@
-import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { needsReview, recentEntries } from '../lib/queries'
 import { getCategories } from '../lib/settings'
@@ -7,15 +6,16 @@ import { EditSheet } from './EditSheet'
 import { EntryForm } from './EntryForm'
 import { EntryList } from './EntryList'
 import { ReviewList } from './ReviewList'
+import { useCachedLiveQuery } from './useCachedLiveQuery'
 
 const PAGE = 50
 
 export function EntriesView({ today, autoFocus }: { today: string; autoFocus: boolean }) {
   const [limit, setLimit] = useState(PAGE)
   const [editing, setEditing] = useState<StoredEntry | null>(null)
-  const recent = useLiveQuery(() => recentEntries(limit), [limit])
-  const review = useLiveQuery(needsReview)
-  const categories = useLiveQuery(getCategories) ?? []
+  const recent = useCachedLiveQuery(`entries:${limit}`, () => recentEntries(limit), [limit])
+  const review = useCachedLiveQuery('review', needsReview)
+  const categories = useCachedLiveQuery('categories', getCategories) ?? []
 
   return (
     <>

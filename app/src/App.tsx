@@ -1,16 +1,26 @@
-import { useLiveQuery } from 'dexie-react-hooks'
-import { useEffect, useState } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 import { useRegisterSW } from 'virtual:pwa-register/react'
 import { AuthScreen, VerifyEmailScreen } from './components/AuthScreen'
 import { EntriesView } from './components/EntriesView'
 import { SettingsView, type Persistence } from './components/SettingsView'
 import { SummaryView } from './components/SummaryView'
 import { TabBar, type Tab } from './components/TabBar'
+import { Wordmark } from './components/Wordmark'
+import { useCachedLiveQuery, warmQuery } from './components/useCachedLiveQuery'
 import { useSyncStatus } from './components/useSyncStatus'
 import { useToday } from './components/useToday'
 import { getBackupStatus } from './lib/backupStatus'
+import { monthOf } from './lib/dates'
 import { changeLanguage, t } from './lib/locale'
-import { getSettings } from './lib/settings'
+import { gsap, MOTION, prefersReducedMotion, useGSAP } from './lib/motion'
+import { dirtyCount, entriesForMonth, needsReview, recentEntries } from './lib/queries'
+import { getCategories, getSettings } from './lib/settings'
+import { summarize } from './lib/summarize'
 import { getInitialTheme, setThemePreference, subscribeSystemTheme, type Theme } from './lib/theme'
 import { getSnapshot, syncNow, type SyncState } from './lib/sync'
 
@@ -36,12 +46,15 @@ export default function App() {
   // The entry box takes focus when the app opens, not on every return to the tab.
   const [opened, setOpened] = useState(true)
   const [theme, setTheme] = useState<Theme>(getInitialTheme)
+  const themeIcon = useRef<SVGSVGElement>(null)
+  const themeToggled = useRef(false)
   const [persistence, setPersistence] = useState<Persistence>(() =>
     'storage' in navigator && 'persist' in navigator.storage ? 'checking' : 'unsupported',
   )
   const today = useToday()
-  const backup = useLiveQuery(() => getBackupStatus(), [today])
-  const settings = useLiveQuery(getSettings)
+  const backup = useCachedLiveQuery(`backup:${today}`, () => getBackupStatus(), [today])
+  const settings = useCachedLiveQuery('settings', getSettings)
+  const mountedTab = useRef(false)
   const signedIn = Boolean(
     settings?.ledger && settings.emailVerified && (settings.token || settings.refreshToken),
   )
@@ -85,25 +98,79 @@ export default function App() {
     }
   }, [signedIn])
 
+  useEffect(() => {
+    if (!signedIn) return
+    const currentMonth = monthOf(today)
+    void Promise.all([
+      warmQuery('entries:50', () => recentEntries(50)),
+      warmQuery('review', needsReview),
+      warmQuery('categories', getCategories),
+      warmQuery('dirtyCount', dirtyCount),
+      warmQuery('latestEntry', async () => (await recentEntries(1)).entries[0] ?? null),
+      warmQuery(`summary:${currentMonth}`, async () => {
+        const entries = await entriesForMonth(currentMonth)
+        return {
+          summary: summarize(entries, currentMonth),
+          review: entries.filter((e) => e.status === 'needs_review').length,
+        }
+      }),
+    ])
+  }, [signedIn, today])
+
   useEffect(() => subscribeSystemTheme(setTheme), [])
 
+  useLayoutEffect(() => {
+    if (!mountedTab.current) {
+      mountedTab.current = true
+      return
+    }
+    window.scrollTo(0, 0)
+  }, [tab])
+
+  useGSAP(
+    () => {
+      if (!themeToggled.current || !themeIcon.current || prefersReducedMotion()) return
+      gsap.fromTo(
+        themeIcon.current,
+        { rotation: theme === 'dark' ? -45 : 45, scale: 0.78, opacity: 0.5 },
+        {
+          rotation: 0,
+          scale: 1,
+          opacity: 1,
+          duration: 0.24,
+          ease: MOTION.easeOut,
+          overwrite: 'auto',
+          clearProps: 'transform,opacity',
+        },
+      )
+    },
+    { dependencies: [theme] },
+  )
+
   function toggleTheme() {
+    themeToggled.current = true
     const next: Theme = theme === 'dark' ? 'light' : 'dark'
     setThemePreference(next)
     setTheme(next)
   }
 
   function select(next: Tab) {
+    if (next === tab) return
     setTab(next)
     setOpened(false)
-    window.scrollTo(0, 0)
   }
 
   return (
     <>
       <header>
-        <h1>{import.meta.env.MODE === 'demo' ? t('JACOB Demo', 'JACOB 測試版') : 'JACOB'}</h1>
-        <p role="status">{signedIn ? shortStatus(sync) : ''}</p>
+        <div className="identity">
+          <h1>
+            <span className="sr-only">JACOB</span>
+            <Wordmark />
+            {import.meta.env.MODE === 'demo' && <span>{t('Demo', '測試版')}</span>}
+          </h1>
+          <p role="status">{signedIn ? shortStatus(sync) : ''}</p>
+        </div>
         <button
           type="button"
           className="icon-button"
@@ -119,7 +186,7 @@ export default function App() {
           }
           onClick={toggleTheme}
         >
-          <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">
+          <svg ref={themeIcon} className="icon" viewBox="0 0 24 24" aria-hidden="true">
             {theme === 'dark' ? (
               <path d="M12 3v2M12 19v2M5.64 5.64l1.41 1.41M16.95 16.95l1.41 1.41M3 12h2M19 12h2M5.64 18.36l1.41-1.41M16.95 7.05l1.41-1.41M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0z" />
             ) : (

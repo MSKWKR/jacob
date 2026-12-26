@@ -1,6 +1,7 @@
 import { t } from '../lib/locale'
-import { useLayoutEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { deleteEntry, updateEntry, type EntryPatch } from '../lib/entries'
+import { prefersReducedMotion } from '../lib/motion'
 import { requestSync } from '../lib/sync'
 import type { StoredEntry } from '../lib/types'
 import { CategorySelect } from './CategorySelect'
@@ -31,10 +32,32 @@ export function EditSheet({
   const [payment, setPayment] = useState(entry.payment_method)
   const [category, setCategory] = useState<string | null>(null)
   const [confirming, setConfirming] = useState(false)
+  const [closing, setClosing] = useState(false)
   const [error, setError] = useState<FormError | null>(null)
   const dialog = useRef<HTMLDialogElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const busy = useRef(false)
+  const closeTimer = useRef<number | null>(null)
+
+  useEffect(
+    () => () => {
+      if (closeTimer.current !== null) window.clearTimeout(closeTimer.current)
+    },
+    [],
+  )
+
+  function requestClose() {
+    if (closing) return
+    if (prefersReducedMotion()) {
+      dialog.current?.close()
+      return
+    }
+    setClosing(true)
+    closeTimer.current = window.setTimeout(() => {
+      closeTimer.current = null
+      dialog.current?.close()
+    }, 170)
+  }
 
   useLayoutEffect(() => {
     const element = dialog.current!
@@ -66,7 +89,7 @@ export function EditSheet({
     setError(null)
     try {
       await action()
-      dialog.current?.close()
+      requestClose()
     } catch (failure) {
       setError(toFormError(failure))
     } finally {
@@ -98,8 +121,16 @@ export function EditSheet({
   return (
     <dialog
       ref={dialog}
-      className="sheet"
+      className="sheet edit-sheet"
+      data-closing={closing ? 'true' : undefined}
       aria-labelledby="sheet-title"
+      onCancel={(event) => {
+        event.preventDefault()
+        requestClose()
+      }}
+      onClick={(event) => {
+        if (event.target === dialog.current) requestClose()
+      }}
       // The close event is queued; ignore one left over from a close that was followed by a reopen.
       onClose={() => {
         if (!dialog.current?.open) onClose()
@@ -160,13 +191,13 @@ export function EditSheet({
           <button type="submit" className="primary">
             {t('Save', '儲存')}
           </button>
-          <button type="button" onClick={() => dialog.current?.close()}>
+          <button type="button" onClick={requestClose}>
             {t('Cancel', '取消')}
           </button>
         </div>
         <div className="delete">
           {confirming ? (
-            <>
+            <div className="confirm-reveal">
               <p role="status">{t('Delete this entry?', '要刪除這筆支出嗎？')}</p>
               <div className="actions">
                 <button type="button" className="danger" onClick={remove}>
@@ -176,7 +207,7 @@ export function EditSheet({
                   {t('Keep', '保留')}
                 </button>
               </div>
-            </>
+            </div>
           ) : (
             <button type="button" className="quiet" onClick={() => setConfirming(true)}>
               {t('Delete', '刪除')}

@@ -1,9 +1,9 @@
 import { t } from '../lib/locale'
-import { useLiveQuery } from 'dexie-react-hooks'
 import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { localToday } from '../lib/dates'
 import { addEntry } from '../lib/entries'
+import { gsap, MOTION, prefersReducedMotion, useGSAP } from '../lib/motion'
 import { parseEntry } from '../lib/parseEntry'
 import { getSettings, saveSettings } from '../lib/settings'
 import { requestSync } from '../lib/sync'
@@ -12,6 +12,7 @@ import { toFormError, type FormError } from './errors'
 import { FieldError } from './FieldError'
 import { formatAmount, formatDay } from './format'
 import { PaymentChips } from './PaymentChips'
+import { useCachedLiveQuery } from './useCachedLiveQuery'
 import { VoiceInput } from './VoiceInput'
 
 export function EntryForm({ today, autoFocus }: { today: string; autoFocus: boolean }) {
@@ -24,8 +25,32 @@ export function EntryForm({ today, autoFocus }: { today: string; autoFocus: bool
   const [added, setAdded] = useState('')
   const busy = useRef(false)
   const currentText = useRef('')
+  const form = useRef<HTMLFormElement>(null)
+  const box = useRef<HTMLDivElement>(null)
+  const preview = useRef<HTMLParagraphElement>(null)
   const input = useRef<HTMLInputElement>(null)
-  const settings = useLiveQuery(getSettings)
+  const settings = useCachedLiveQuery('settings', getSettings)
+
+  const { contextSafe } = useGSAP({ scope: form })
+
+  useGSAP(
+    () => {
+      if (!added || !preview.current || prefersReducedMotion()) return
+      gsap.fromTo(
+        preview.current,
+        { y: 4, opacity: 0.3 },
+        {
+          y: 0,
+          opacity: 1,
+          duration: 0.2,
+          ease: MOTION.easeOut,
+          overwrite: 'auto',
+          clearProps: 'transform,opacity',
+        },
+      )
+    },
+    { scope: form, dependencies: [added] },
+  )
 
   const payment = picked ?? settings?.lastPaymentMethod ?? null
   const date = chosen?.on === today ? chosen.date : today
@@ -51,6 +76,24 @@ export function EntryForm({ today, autoFocus }: { today: string; autoFocus: bool
     if (busy.current) return
     if (!parsed) {
       setMissing(true)
+      contextSafe(() => {
+        if (!box.current || prefersReducedMotion()) return
+        gsap.killTweensOf(box.current)
+        gsap.fromTo(
+          box.current,
+          { x: 0 },
+          {
+            keyframes: [
+              { x: -5, duration: 0.055 },
+              { x: 5, duration: 0.06 },
+              { x: -3, duration: 0.055 },
+              { x: 0, duration: 0.06 },
+            ],
+            ease: 'power2.out',
+            clearProps: 'x',
+          },
+        )
+      })()
       input.current?.focus()
       return
     }
@@ -86,11 +129,11 @@ export function EntryForm({ today, autoFocus }: { today: string; autoFocus: bool
   }
 
   return (
-    <form className="lid entry-form" onSubmit={submit} noValidate>
+    <form ref={form} className="lid entry-form" onSubmit={submit} noValidate>
       <label htmlFor="entry-text" className="hero-label">
         {t('What did you buy?', '買了什麼？')}
       </label>
-      <div className="entry-box">
+      <div ref={box} className="entry-box">
         <input
           id="entry-text"
           ref={input}
@@ -129,6 +172,20 @@ export function EntryForm({ today, autoFocus }: { today: string; autoFocus: bool
           />
         </div>
       </div>
+      <p ref={preview} id="entry-preview" className={missing ? 'preview missing' : 'preview'}>
+        {parsed ? (
+          <>
+            <span className="preview-item">{parsed.item}</span>
+            <span className="num">{formatAmount(parsed.amount)}</span>
+          </>
+        ) : text.trim() ? (
+          t('End with a price, like bento 90.', '請在最後輸入金額，例如「便當 90」。')
+        ) : added && !missing ? (
+          added
+        ) : (
+          t('Enter an item and price, like bento 90.', '輸入品項和金額，例如「便當 90」。')
+        )}
+      </p>
       <VoiceInput
         onDraft={(value) => {
           if (currentText.current !== text) return false
@@ -137,20 +194,6 @@ export function EntryForm({ today, autoFocus }: { today: string; autoFocus: bool
         }}
         onType={() => input.current?.focus()}
       />
-      <p id="entry-preview" className={missing ? 'preview missing' : 'preview'}>
-        {parsed ? (
-          <>
-            <span className="preview-item">{parsed.item}</span>
-            <span className="num">{formatAmount(parsed.amount)}</span>
-          </>
-        ) : text.trim() ? (
-          t('No amount found. End with the price, like chicken bento 90.', '請在最後輸入金額，例如「雞腿便當 90」。')
-        ) : added && !missing ? (
-          added
-        ) : (
-          t('Type an item and a price, like chicken bento 90.', '輸入品項和金額，例如「雞腿便當 90」。')
-        )}
-      </p>
       <p className="sr-only" role="status">
         {added || (missing ? t('No amount found. Type an item and a price.', '請輸入品項和金額。') : '')}
       </p>

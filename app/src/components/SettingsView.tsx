@@ -1,4 +1,3 @@
-import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { getBackupStatus } from '../lib/backupStatus'
 import { signOut } from '../lib/firebaseAuth'
@@ -9,6 +8,7 @@ import { syncNow } from '../lib/sync'
 import { DataFiles } from './DataFiles'
 import { formatDateTime } from './format'
 import { SyncReport } from './SyncReport'
+import { useCachedLiveQuery } from './useCachedLiveQuery'
 
 export type Persistence = 'checking' | 'granted' | 'denied' | 'unsupported'
 
@@ -20,9 +20,9 @@ const PERSISTENCE: Record<Persistence, string> = {
 }
 
 export function SettingsView({ persistence, today }: { persistence: Persistence; today: string }) {
-  const settings = useLiveQuery(getSettings)
-  const backup = useLiveQuery(() => getBackupStatus(), [today])
-  const unsynced = useLiveQuery(dirtyCount)
+  const settings = useCachedLiveQuery('settings', getSettings)
+  const backup = useCachedLiveQuery(`backup:${today}`, () => getBackupStatus(), [today])
+  const unsynced = useCachedLiveQuery('dirtyCount', dirtyCount)
   const [confirmSignOut, setConfirmSignOut] = useState(false)
   const [busy, setBusy] = useState(false)
 
@@ -64,7 +64,7 @@ export function SettingsView({ persistence, today }: { persistence: Persistence;
           {settings && (
             <>
               <p>
-                {t('Signed in as', '已登入帳號')}：{settings.email ?? settings.ledger}
+                {t('Signed in as ', '已登入帳號：')}{settings.email ?? settings.ledger}
               </p>
               <div className="actions">
                 <button type="button" onClick={() => void syncNow()}>
@@ -77,7 +77,7 @@ export function SettingsView({ persistence, today }: { persistence: Persistence;
                 )}
               </div>
               {confirmSignOut && (
-                <div className="delete">
+                <div className="delete confirm-reveal">
                   <p role="status">
                     {(unsynced ?? 0) > 0
                       ? t(
@@ -108,6 +108,16 @@ export function SettingsView({ persistence, today }: { persistence: Persistence;
           )}
           <SyncReport />
         </section>
+        <footer className="credits">
+          <p>
+            {t('Powered by ', '由 TypeSafe 的決策模型 ')}<strong>Jev</strong>
+            {t(', TypeSafe’s decision model', ' 提供技術支援')}
+          </p>
+          <p>
+            {t('Made by ', '由 ')}<strong>MSKWKR</strong>{t('', ' 製作')}
+            <span className="copyright">© {today.slice(0, 4)}</span>
+          </p>
+        </footer>
       </div>
     </>
   )

@@ -1,7 +1,9 @@
-import { t } from '../lib/locale'
 import { useId } from 'react'
+import { t } from '../lib/locale'
 import type { PaymentMethod } from '../lib/types'
 import { PAYMENT_LABELS } from './format'
+
+const METHODS = Object.keys(PAYMENT_LABELS) as PaymentMethod[]
 
 export function PaymentChips({
   value,
@@ -11,10 +13,11 @@ export function PaymentChips({
   onChange: (value: PaymentMethod) => void
 }) {
   const name = useId()
+
   return (
     <fieldset className="chips">
       <legend className="sr-only">{t('Payment', '付款方式')}</legend>
-      {(Object.keys(PAYMENT_LABELS) as PaymentMethod[]).map((method) => (
+      {METHODS.map((method) => (
         <label key={method}>
           <input
             type="radio"
@@ -26,6 +29,12 @@ export function PaymentChips({
           <span>{PAYMENT_LABELS[method]}</span>
         </label>
       ))}
+      {/* Clip the selected colors together so the text stays readable throughout the slide. */}
+      {value && (
+        <span className="chips-indicator" aria-hidden="true" data-method={value}>
+          {METHODS.map((method) => <span key={method}>{PAYMENT_LABELS[method]}</span>)}
+        </span>
+      )}
     </fieldset>
   )
 }

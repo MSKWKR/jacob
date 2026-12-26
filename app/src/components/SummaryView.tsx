@@ -1,5 +1,4 @@
 import { categoryLabel, t } from '../lib/locale'
-import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { monthOf } from '../lib/dates'
 import { entriesForMonth, recentEntries } from '../lib/queries'
@@ -7,6 +6,7 @@ import { summarize } from '../lib/summarize'
 import { CategoryTile } from './CategoryTile'
 import { formatAmount, formatMonth, formatShare, shiftMonth } from './format'
 import { Lunchbox } from './Lunchbox'
+import { useCachedLiveQuery } from './useCachedLiveQuery'
 
 function Chevron({ path }: { path: string }) {
   return (
@@ -20,17 +20,25 @@ export function SummaryView({ today }: { today: string }) {
   const [chosen, setChosen] = useState<string | null>(null)
   const current = monthOf(today)
   const month = chosen ?? current
-  const newest = useLiveQuery(() => recentEntries(1))?.entries[0]
+  const newest = useCachedLiveQuery(
+    'latestEntry',
+    async () => (await recentEntries(1)).entries[0] ?? null,
+  )
   const latest = newest && monthOf(newest.occurred_on) > current ? newest.occurred_on : today
-  const data = useLiveQuery(async () => {
-    const entries = await entriesForMonth(month)
-    return {
-      summary: summarize(entries, month),
-      review: entries.filter((e) => e.status === 'needs_review').length,
-    }
-  }, [month])
-  // While a new month loads, the query still holds the previous one.
-  const summary = data?.summary.month === month ? data.summary : null
+  const data = useCachedLiveQuery(
+    `summary:${month}`,
+    async () => {
+      const entries = await entriesForMonth(month)
+      return {
+        summary: summarize(entries, month),
+        review: entries.filter((e) => e.status === 'needs_review').length,
+      }
+    },
+    [month],
+  )
+  // Dexie keeps the previous result while loading. Swap the date, figures and chart together.
+  const summary = data?.summary
+  const displayedMonth = summary?.month ?? month
 
   const go = (by: number) => {
     const next = shiftMonth(month, by)
@@ -44,7 +52,7 @@ export function SummaryView({ today }: { today: string }) {
           <button type="button" aria-label={t('Previous month', '上個月')} onClick={() => go(-1)}>
             <Chevron path="M14.5 5.5L8 12l6.5 6.5" />
           </button>
-          <h2 aria-live="polite">{formatMonth(month)}</h2>
+          <h2 aria-live="polite">{formatMonth(displayedMonth)}</h2>
           <button
             type="button"
             aria-label={t('Next month', '下個月')}
@@ -54,7 +62,7 @@ export function SummaryView({ today }: { today: string }) {
             <Chevron path="M9.5 5.5L16 12l-6.5 6.5" />
           </button>
         </div>
-        {summary && summary.count > 0 && (
+        {summary && (
           <p className="total">
             <span>
               {t(`Total, ${summary.count} ${summary.count === 1 ? 'entry' : 'entries'}`, `共 ${summary.count} 筆支出`)}
@@ -62,13 +70,12 @@ export function SummaryView({ today }: { today: string }) {
             <span className="num">{formatAmount(summary.total)}</span>
           </p>
         )}
-        {/* Keeps the previous month's box while the next loads, so its compartments can move. */}
-        <Lunchbox summary={data?.summary} />
+        <Lunchbox summary={summary} />
       </div>
       <div className="plate">
         {summary && summary.count === 0 && (
           <p className="empty">
-            {t(`No entries in ${formatMonth(month)}. On the Entries tab, type`, `${formatMonth(month)}沒有支出。到「記帳」輸入`)}{' '}
+            {t(`No entries in ${formatMonth(displayedMonth)}. On the Entries tab, type`, `${formatMonth(displayedMonth)}沒有支出。到「記帳」輸入`)}{' '}
             <strong>{t('chicken bento 90', '雞腿便當 90')}</strong> {t('to add one.', '即可新增。')}
           </p>
         )}
