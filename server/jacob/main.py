@@ -15,11 +15,18 @@ from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
 
-from jacob import classify, db, summary, sync
+from jacob import classify, db, photo, summary, sync
 from jacob.auth import Guard, TokenVerifier
 from jacob.config import ConfigError, Settings, load_categories, load_settings
 from jacob.firebase_auth import FirebaseVerifier
-from jacob.models import ClassifyRequest, ClassifyResponse, SyncRequest, SyncResponse
+from jacob.models import (
+    ClassifyRequest,
+    ClassifyResponse,
+    PhotoIdentifyResponse,
+    PhotoLocale,
+    SyncRequest,
+    SyncResponse,
+)
 from jacob.webapp import WebApp
 
 log = logging.getLogger(__name__)
@@ -110,6 +117,7 @@ def create_app(
         async with httpx.AsyncClient() as client:
             app.state.http = client
             app.state.classify_semaphore = asyncio.Semaphore(classify._MAX_CONCURRENT_CLASSIFY)
+            app.state.photo_semaphore = asyncio.Semaphore(photo._MAX_CONCURRENT_PHOTO)
             if verify_token is None:
                 verifier_holder["default"] = FirebaseVerifier(
                     settings.firebase_project_id,
@@ -119,7 +127,11 @@ def create_app(
             yield
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
-    app.add_middleware(Guard, verify_token=_verify)
+    app.add_middleware(
+        Guard,
+        verify_token=_verify,
+        path_limits={"/api/v1/photo-identify": photo.MAX_PHOTO},
+    )
 
     @app.exception_handler(RequestValidationError)
     async def invalid(request: Request, exc: RequestValidationError):
@@ -190,6 +202,24 @@ def create_app(
             settings=await run_in_threadpool(_ledger, request.state.ledger),
             categories=categories,
             semaphore=getattr(request.app.state, "classify_semaphore", None),
+        )
+
+    @app.post("/api/v1/photo-identify")
+    async def photo_identify_route(
+        request: Request,
+        locale: Annotated[PhotoLocale, Query()] = "zh-TW",
+    ) -> PhotoIdentifyResponse:
+        jpeg = await request.body()
+        if len(jpeg) > photo.MAX_PHOTO:
+            raise HTTPException(413, "Photo too large")
+        if not photo.looks_like_jpeg(jpeg):
+            raise HTTPException(415, "Not a JPEG photo")
+        return await photo.identify(
+            jpeg,
+            locale,
+            client=request.app.state.http,
+            settings=await run_in_threadpool(_ledger, request.state.ledger),
+            semaphore=getattr(request.app.state, "photo_semaphore", None),
         )
 
     @app.get("/api/v1/summary")

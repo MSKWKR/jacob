@@ -40,10 +40,12 @@ class Guard:
         *,
         verify_token: TokenVerifier,
         max_body: int = MAX_BODY,
+        path_limits: dict[str, int] | None = None,
     ):
         self.app = app
         self.verify_token = verify_token
         self.max_body = max_body
+        self.path_limits = path_limits or {}
         self.write_buckets: OrderedDict[str, tuple[float, float]] = OrderedDict()
         self.writing: set[str] = set()
 
@@ -136,7 +138,11 @@ class Guard:
                 return
             next_receive = receive
         else:
-            limit = self.max_body if scope["path"] == "/api/v1/sync" else 16 * 1024
+            limit = (
+                self.max_body
+                if scope["path"] == "/api/v1/sync"
+                else self.path_limits.get(scope["path"], 16 * 1024)
+            )
             try:
                 body = await asyncio.wait_for(
                     self._read_body(headers, receive, limit), timeout=BODY_TIMEOUT_SECONDS

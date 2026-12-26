@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { t } from '../lib/locale'
 import { listen, type SpeechState } from '../lib/speech'
 
@@ -14,7 +14,12 @@ const SPEECH_MESSAGES: Record<SpeechState['status'], string> = {
 
 const SPEECH_PRIVACY = t('Your browser may send audio to its speech recognition service.', '瀏覽器可能將音訊傳送到其語音辨識服務。')
 
-export function VoiceInput({ onDraft, onType }: {
+export function VoiceInput({
+  leading,
+  onDraft,
+  onType,
+}: {
+  leading?: ReactNode
   onDraft: (text: string) => boolean
   onType: () => void
 }) {
@@ -43,6 +48,7 @@ export function VoiceInput({ onDraft, onType }: {
 
   return (
     <div className="voice-input">
+      {leading}
       <button type="button" onClick={toggle} aria-pressed={listening} aria-describedby="voice-privacy">
         {listening ? t('Cancel voice input', '取消語音輸入') : t('Voice', '語音')}
       </button>

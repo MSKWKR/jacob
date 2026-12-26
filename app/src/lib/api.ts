@@ -54,17 +54,14 @@ export async function getJson(path: string, timeoutMs: number): Promise<unknown>
   }
 }
 
-export async function postJson(
+async function postAuthorized(
   server: { token: string; ledger?: string | null },
   path: string,
-  body: unknown,
+  contentType: string,
+  body: BodyInit,
   timeoutMs: number,
   signal?: AbortSignal,
 ): Promise<unknown> {
-  if (import.meta.env.MODE === 'demo') {
-    const { demoResponse } = await import('./demo')
-    return demoResponse(path, body)
-  }
   // Anything else cannot be sent in a header, and cannot be a valid token.
   if (!/^[\x21-\x7e]+$/.test(server.token)) {
     throw new ApiError('unauthorized', t('Session expired. Please sign in again.', '登入狀態已過期，請重新登入。'))
@@ -77,13 +74,13 @@ export async function postJson(
   try {
     const headers = new Headers({
       Authorization: `Bearer ${server.token}`,
-      'Content-Type': 'application/json',
+      'Content-Type': contentType,
     })
     if (server.ledger) headers.set('X-Jacob-Ledger', server.ledger)
     const response = await fetch(path, {
       method: 'POST',
       headers,
-      body: JSON.stringify(body),
+      body,
       signal: controller.signal,
       cache: 'no-store',
       redirect: 'error',
@@ -129,4 +126,33 @@ export async function postJson(
     clearTimeout(timer)
     signal?.removeEventListener('abort', onAbort)
   }
+}
+
+export async function postJson(
+  server: { token: string; ledger?: string | null },
+  path: string,
+  body: unknown,
+  timeoutMs: number,
+  signal?: AbortSignal,
+): Promise<unknown> {
+  if (import.meta.env.MODE === 'demo') {
+    const { demoResponse } = await import('./demo')
+    return demoResponse(path, body)
+  }
+  return postAuthorized(server, path, 'application/json', JSON.stringify(body), timeoutMs, signal)
+}
+
+export async function postBinary(
+  server: { token: string; ledger?: string | null },
+  path: string,
+  body: Blob,
+  contentType: string,
+  timeoutMs: number,
+  signal?: AbortSignal,
+): Promise<unknown> {
+  if (import.meta.env.MODE === 'demo') {
+    const { demoResponse } = await import('./demo')
+    return demoResponse(path, null)
+  }
+  return postAuthorized(server, path, contentType, body, timeoutMs, signal)
 }

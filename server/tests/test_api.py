@@ -12,6 +12,7 @@ from tests.conftest import AUTH, ORIGIN, TOKEN, body, entry, mapping, raw_post, 
 PROTECTED = [
     ("POST", "/api/v1/sync"),
     ("POST", "/api/v1/classify"),
+    ("POST", "/api/v1/photo-identify"),
     ("GET", "/api/v1/summary?month=2026-01"),
     ("GET", "/api/nothing-here"),
     ("POST", "/nothing-here"),

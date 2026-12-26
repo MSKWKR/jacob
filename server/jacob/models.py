@@ -148,3 +148,13 @@ class ClassifyResponse(BaseModel):
     status: Status
     source: Source | None = None
     mapping: ItemMapping | None = None
+
+
+PhotoLocale = Literal["zh-TW", "en"]
+
+
+class PhotoIdentifyResponse(BaseModel):
+    """named: use `name`. unavailable: disabled, quota reached, or upstream call failed."""
+
+    status: Literal["named", "unsure", "unavailable"]
+    name: str = ""

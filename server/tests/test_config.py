@@ -33,6 +33,7 @@ def test_app_starts_from_environment_with_defaults(monkeypatch, tmp_path):
     settings = Settings()
     assert settings.confidence_threshold == 0.8
     assert settings.model == "typesafe/jev-1.16"
+    assert settings.vision_model == "anthropic/claude-haiku-5.5"
     assert settings.categories_file == REPO / "config" / "categories.json"
 
 
