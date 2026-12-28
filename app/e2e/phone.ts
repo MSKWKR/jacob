@@ -37,9 +37,9 @@ export async function connect(page: Page, server: ApiServer): Promise<void> {
 }
 
 export async function add(page: Page, text: string): Promise<void> {
-  const box = page.getByRole('textbox', { name: 'What did you buy?' })
+  const box = page.getByRole('textbox', { name: 'New entry' })
   await box.fill(text)
-  await page.getByRole('button', { name: 'Add', exact: true }).click()
+  await page.getByRole('button', { name: 'Add entry', exact: true }).click()
   await expect(box).toHaveValue('')
 }
 
@@ -58,6 +58,6 @@ export async function deleteRow(page: Page, name: RegExp): Promise<void> {
   const dialog = await openEntry(page, name)
   await dialog.getByRole('button', { name: 'Delete', exact: true }).click()
   await dialog.getByRole('button', { name: 'Yes, delete' }).click()
-  await expect(dialog).toBeHidden()
+  await expect(page.locator('dialog')).toHaveCount(0)
   await expect(row(page, name)).toHaveCount(0)
 }

@@ -90,7 +90,7 @@ export function AuthScreen() {
 
   if (demo) {
     return (
-      <main className="plate">
+      <main className="plate auth-plate">
         <section aria-labelledby="auth-heading">
           <h2 id="auth-heading">{t('Try JACOB Demo', '試用 JACOB 測試版')}</h2>
           <p>{t('Try the app with sample expenses.', '使用範例支出試用記帳功能。')}</p>
@@ -119,7 +119,7 @@ export function AuthScreen() {
         : t('Sign in', '登入')
 
   return (
-    <main className="plate">
+    <main className="plate auth-plate">
       <section aria-labelledby="auth-heading">
         <div key={mode} className="confirm-reveal">
           <h2 id="auth-heading">{heading}</h2>
@@ -283,7 +283,7 @@ export function VerifyEmailScreen({ email }: { email: string }) {
   }
 
   return (
-    <main className="plate">
+    <main className="plate auth-plate">
       <section aria-labelledby="verify-heading">
         <h2 id="verify-heading">{t('Verify your email', '驗證您的電子郵件')}</h2>
         <p>

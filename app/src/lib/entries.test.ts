@@ -113,6 +113,18 @@ describe('queries', () => {
     expect(await recentEntries(4)).toMatchObject({ hasMore: false })
   })
 
+  it('filters before pagination and only totals matching live entries', async () => {
+    await add('Tea', '2026-03-10', 35)
+    await add('Tea', '2026-03-10', 40)
+    await add('Coffee', '2026-03-11', 90)
+    await deleteEntry((await add('Tea', '2026-03-10', 10)).id)
+    const page = await recentEntries(1, (entry) => entry.item === 'Tea')
+    expect(page.entries).toHaveLength(1)
+    expect(page.entries[0].item).toBe('Tea')
+    expect(page.dayTotals).toEqual({ '2026-03-10': 75 })
+    expect(page.hasMore).toBe(true)
+  })
+
   it('reads a month, the review list and the dirty count', async () => {
     const a = await add('a', '2026-02-28')
     const b = await add('b', '2026-03-31')

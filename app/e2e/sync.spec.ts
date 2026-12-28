@@ -21,7 +21,7 @@ test('classifies a new entry once signed in', async ({ page, server }) => {
 
   await add(page, 'chicken bento 90')
 
-  await expect(row(page, /chicken bento 90 Food Cash/)).toBeVisible()
+  await expect(row(page, /chicken bento NT\$90 Food Cash/)).toBeVisible()
   await expect
     .poll(() => server.entries('item', 'amount', 'category', 'status', 'source', 'occurred_on'))
     .toEqual([
@@ -41,7 +41,7 @@ test('classifies a Chinese item typed without spaces', async ({ page, server }) 
 
   await add(page, '雞腿便當90')
 
-  await expect(row(page, /雞腿便當 90 Food/)).toBeVisible()
+  await expect(row(page, /雞腿便當 NT\$90 Food/)).toBeVisible()
   await expect
     .poll(() => server.entries('item', 'amount', 'category'))
     .toEqual([{ item: '雞腿便當', amount: 90, category: 'Food' }])
@@ -52,7 +52,7 @@ test('an edited category is remembered, also offline', async ({ page, context, s
   await add(page, 'mystery thing 50')
 
   await expect(page.getByRole('heading', { name: 'Needs review' })).toHaveCount(0)
-  await expect(row(page, /mystery thing 50 Other/)).toBeVisible()
+  await expect(row(page, /mystery thing NT\$50 Other/)).toBeVisible()
   const dialog = await openEntry(page, /mystery thing/)
   const select = dialog.getByLabel('Category')
   await expect(select).toHaveValue('Other')
@@ -60,20 +60,20 @@ test('an edited category is remembered, also offline', async ({ page, context, s
   await dialog.getByRole('button', { name: 'Save' }).click()
   await expect(dialog).toBeHidden()
 
-  await expect(row(page, /mystery thing 50 Education/)).toBeVisible()
+  await expect(row(page, /mystery thing NT\$50 Education/)).toBeVisible()
   await expect
     .poll(async () => (await server.rows()).item_mappings)
     .toMatchObject([{ item: 'mystery thing', category: 'Education', source: 'user' }])
 
   await context.setOffline(true)
   await add(page, 'mystery thing 60')
-  await expect(row(page, /mystery thing 60 Education/)).toBeVisible()
+  await expect(row(page, /mystery thing NT\$60 Education/)).toBeVisible()
 })
 
 test('edits and deletes reach the server', async ({ page, server }) => {
   await connect(page, server)
   await add(page, 'chicken bento 90')
-  await expect(row(page, /chicken bento 90 Food/)).toBeVisible()
+  await expect(row(page, /chicken bento NT\$90 Food/)).toBeVisible()
   await expect.poll(() => server.entries('category')).toEqual([{ category: 'Food' }])
 
   const dialog = await openEntry(page, /chicken bento/)
@@ -84,7 +84,7 @@ test('edits and deletes reach the server', async ({ page, server }) => {
   await dialog.getByRole('button', { name: 'Save' }).click()
   await expect(dialog).toBeHidden()
 
-  await expect(row(page, /pork bento 105\.5 Clothes/)).toBeVisible()
+  await expect(row(page, /pork bento NT\$105\.5 Clothes/)).toBeVisible()
   const edited = { item: 'pork bento', amount: 105.5, category: 'Clothes' }
   await expect
     .poll(() => server.entries('item', 'amount', 'category', 'occurred_on', 'deleted'))
@@ -101,12 +101,12 @@ test('a fresh phone gets everything back from the server', async ({ page, browse
   await add(page, 'chicken bento 90')
   await add(page, 'mystery thing 50')
   await add(page, 'typo 1')
-  await expect(row(page, /mystery thing 50 Other/)).toBeVisible()
+  await expect(row(page, /mystery thing NT\$50 Other/)).toBeVisible()
   const dialog = await openEntry(page, /mystery thing/)
   await dialog.getByLabel('Category').selectOption('Education')
   await dialog.getByRole('button', { name: 'Save' }).click()
   await expect(dialog).toBeHidden()
-  await expect(row(page, /typo 1 Shopping/)).toBeVisible()
+  await expect(row(page, /typo NT\$1 Shopping/)).toBeVisible()
   await deleteRow(page, /typo/)
   await expect
     .poll(() => server.entries('item', 'category', 'deleted'))
@@ -126,14 +126,14 @@ test('a fresh phone gets everything back from the server', async ({ page, browse
   await expect(phone.getByRole('heading', { name: 'Sign in' })).toBeVisible()
   await connect(phone, server)
 
-  await expect(row(phone, /chicken bento 90 Food/)).toBeVisible()
-  await expect(row(phone, /mystery thing 50 Education/)).toBeVisible()
+  await expect(row(phone, /chicken bento NT\$90 Food/)).toBeVisible()
+  await expect(row(phone, /mystery thing NT\$50 Education/)).toBeVisible()
   await expect(row(phone, /typo/)).toHaveCount(0)
   expect(await server.rows()).toEqual(before)
   // The item mappings came back too.
   await fresh.setOffline(true)
   await add(phone, 'mystery thing 70')
-  await expect(row(phone, /mystery thing 70 Education/)).toBeVisible()
+  await expect(row(phone, /mystery thing NT\$70 Education/)).toBeVisible()
   await fresh.close()
 })
 
@@ -142,8 +142,8 @@ test('a server that lost its database is refilled by the phone', async ({ page, 
   await add(page, 'chicken bento 90')
   await add(page, 'mystery thing 50')
   await add(page, 'typo 1')
-  await expect(row(page, /mystery thing 50 Other/)).toBeVisible()
-  await expect(row(page, /typo 1 Shopping/)).toBeVisible()
+  await expect(row(page, /mystery thing NT\$50 Other/)).toBeVisible()
+  await expect(row(page, /typo NT\$1 Shopping/)).toBeVisible()
   await deleteRow(page, /typo/)
   await expect
     .poll(() => server.entries('category', 'deleted'))
@@ -181,14 +181,14 @@ test('entries stay pending while the server is down, then get classified', async
   await add(page, 'chicken bento 90')
   const status = page.getByRole('banner').getByRole('status')
   await expect(status).toHaveText('Not synced: server unreachable')
-  await expect(row(page, /chicken bento 90 Pending category/)).toBeVisible()
+  await expect(row(page, /chicken bento NT\$90 Pending category/)).toBeVisible()
 
   await server.start()
   // The app retries when the phone comes back online.
   await context.setOffline(true)
   await context.setOffline(false)
 
-  await expect(row(page, /chicken bento 90 Food/)).toBeVisible()
+  await expect(row(page, /chicken bento NT\$90 Food/)).toBeVisible()
   await expect(status).toHaveText('Synced')
   await expect
     .poll(() => server.entries('item', 'category', 'status'))
@@ -237,7 +237,7 @@ test('isolates ledgers between accounts and clears local data on sign out', asyn
 }) => {
   await connect(page, server)
   await add(page, 'chicken bento 90')
-  await expect(row(page, /chicken bento 90 Food/)).toBeVisible()
+  await expect(row(page, /chicken bento NT\$90 Food/)).toBeVisible()
 
   const other = await browser.newContext({ locale: 'zh-TW' })
   await server.firebase.attach(other)
@@ -249,7 +249,7 @@ test('isolates ledgers between accounts and clears local data on sign out', asyn
     await phone.getByRole('button', { name: '登入', exact: true }).click()
     await expect(phone.getByRole('tab', { name: '記帳' })).toBeVisible()
     await expect(phone.getByText('chicken bento')).toHaveCount(0)
-    await phone.getByRole('textbox', { name: '買了什麼？' }).fill('雞腿便當９０元')
+    await phone.getByRole('textbox', { name: '新增支出' }).fill('雞腿便當９０元')
     await phone.getByRole('button', { name: '新增' }).click()
     const recentList = phone.getByRole('region', { name: '近期支出' })
     await expect(recentList).toContainText('飲食')

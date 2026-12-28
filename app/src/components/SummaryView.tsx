@@ -60,12 +60,15 @@ export function SummaryView({ today }: { today: string }) {
             <span>
               {t(`Total, ${summary.count} ${summary.count === 1 ? 'entry' : 'entries'}`, `共 ${summary.count} 筆支出`)}
             </span>
-            <span className="num">{formatAmount(summary.total)}</span>
+            <span className="num">NT${formatAmount(summary.total)}</span>
           </p>
         )}
         <Lunchbox summary={summary} />
       </div>
       <div className="plate">
+        {summary && (
+          <h2>{t('By category', '類別支出')}</h2>
+        )}
         {summary && summary.count === 0 && (
           <p className="empty">
             {t(`No entries in ${formatMonth(displayedMonth)}. On the Entries tab, type`, `${formatMonth(displayedMonth)}沒有支出。到「記帳」輸入`)}{' '}
@@ -77,9 +80,14 @@ export function SummaryView({ today }: { today: string }) {
             {summary.by_category.map((group) => (
               <li key={group.category ?? ''}>
                 <CategoryTile category={group.category} />
-                <span className="item">{group.category === null ? t('Uncategorized', '未分類') : categoryLabel(group.category)}</span>
+                <span className="item">
+                  {group.category === null ? t('Uncategorized', '未分類') : categoryLabel(group.category)}
+                  <span className="meta">
+                    {t(`${group.count} ${group.count === 1 ? 'entry' : 'entries'}`, `${group.count} 筆支出`)}
+                  </span>
+                </span>
                 <span className="share num">{formatShare(group.total / summary.total)}</span>
-                <span className="num">{formatAmount(group.total)}</span>
+                <span className="num">NT${formatAmount(group.total)}</span>
               </li>
             ))}
           </ul>

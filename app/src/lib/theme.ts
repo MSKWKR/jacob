@@ -3,8 +3,8 @@ export type Theme = 'light' | 'dark'
 const STORAGE_KEY = 'jacob-theme'
 const DARK_QUERY = '(prefers-color-scheme: dark)'
 const THEME_COLOR: Record<Theme, string> = {
-  light: '#FFC42E',
-  dark: '#1B4A3E',
+  light: '#FFFFFF',
+  dark: '#1A2925',
 }
 
 export function getSavedTheme(): Theme | null {

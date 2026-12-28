@@ -6,12 +6,14 @@ import {
 } from 'react'
 import { useRegisterSW } from 'virtual:pwa-register/react'
 import { AuthScreen, VerifyEmailScreen } from './components/AuthScreen'
-import { EntriesView } from './components/EntriesView'
+import { Dashboard } from './components/Dashboard'
+import { Icon } from './components/Icon'
 import { SettingsView, type Persistence } from './components/SettingsView'
 import { SummaryView } from './components/SummaryView'
 import { TabBar, type Tab } from './components/TabBar'
 import { Wordmark } from './components/Wordmark'
 import { useCachedLiveQuery, warmQuery } from './components/useCachedLiveQuery'
+import { useIsMobile } from './components/useIsMobile'
 import { useSyncStatus } from './components/useSyncStatus'
 import { useToday } from './components/useToday'
 import { getBackupStatus } from './lib/backupStatus'
@@ -64,6 +66,7 @@ export default function App() {
   const [persistence, setPersistence] = useState<Persistence>(() =>
     'storage' in navigator && 'persist' in navigator.storage ? 'checking' : 'unsupported',
   )
+  const isMobile = useIsMobile()
   const today = useToday()
   const backup = useCachedLiveQuery(`backup:${today}`, () => getBackupStatus(), [today])
   const settings = useCachedLiveQuery('settings', getSettings)
@@ -115,7 +118,7 @@ export default function App() {
     if (!signedIn) return
     const currentMonth = monthOf(today)
     void Promise.all([
-      warmQuery('entries:50', () => recentEntries(50)),
+      warmQuery('recent:20::', () => recentEntries(20)),
       warmQuery('categories', getCategories),
       warmQuery('dirtyCount', dirtyCount),
       warmQuery('latestEntry', async () => (await recentEntries(1)).entries[0] ?? null),
@@ -171,68 +174,70 @@ export default function App() {
     }
   }
 
+  const themeLabel =
+    theme === 'dark'
+      ? t('Switch to light mode', '切換為淺色模式')
+      : t('Switch to dark mode', '切換為深色模式')
+
   return (
     <>
-      <div ref={scrollArea} className="app-scroll">
-        <header>
-          <div className="identity">
-            <h1>
-              <span className="sr-only">JACOB</span>
-              <Wordmark />
-              {import.meta.env.MODE === 'demo' && <span>{t('Demo', '測試版')}</span>}
-            </h1>
-            <p role="status">{signedIn ? shortStatus(sync) : ''}</p>
-          </div>
-          <button
-            type="button"
-            className="icon-button"
-            aria-label={
-              theme === 'dark'
-                ? t('Switch to light mode', '切換為淺色模式')
-                : t('Switch to dark mode', '切換為深色模式')
-            }
-            title={
-              theme === 'dark'
-                ? t('Switch to light mode', '切換為淺色模式')
-                : t('Switch to dark mode', '切換為深色模式')
-            }
-            onClick={toggleTheme}
-          >
-            <svg ref={themeIcon} className="icon" viewBox="0 0 24 24" aria-hidden="true">
-              {theme === 'dark' ? (
-                <path d="M12 3v2M12 19v2M5.64 5.64l1.41 1.41M16.95 16.95l1.41 1.41M3 12h2M19 12h2M5.64 18.36l1.41-1.41M16.95 7.05l1.41-1.41M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0z" />
-              ) : (
-                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
-              )}
-            </svg>
-          </button>
-          <button type="button" onClick={changeLanguage}>
-            {t('繁體中文', 'English')}
-          </button>
+      <header>
+        <div className="identity">
+          <h1>
+            <span className="sr-only">JACOB</span>
+            <Wordmark />
+            {import.meta.env.MODE === 'demo' && <span className="demo-label">{t('Demo', '測試版')}</span>}
+          </h1>
+          <p role="status">{signedIn ? shortStatus(sync) : ''}</p>
+        </div>
+        {signedIn && !isMobile && <TabBar tab={tab} onSelect={select} />}
+        <div className="tools">
           {needRefresh && (
             <button type="button" onClick={() => void updateServiceWorker(true)}>
               {t('Update ready', '更新已準備好')}
             </button>
           )}
-        </header>
+          <button type="button" onClick={changeLanguage}>
+            <Icon name="globe" />{t('繁體中文', 'English')}
+          </button>
+          <button
+            type="button"
+            className="icon-button"
+            aria-label={themeLabel}
+            title={themeLabel}
+            onClick={toggleTheme}
+          >
+            <svg ref={themeIcon} className="icon" viewBox="0 0 24 24" aria-hidden="true">
+              {theme === 'dark' ? (
+                <path d="M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4M19 5l-1.4 1.4M5 19l1.4-1.4M19 19l-1.4-1.4" />
+              ) : (
+                <path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10Z" />
+              )}
+            </svg>
+          </button>
+        </div>
+      </header>
+      <div ref={scrollArea} className="app-scroll">
         {settings && !signedIn && (pendingVerification ? <VerifyEmailScreen email={settings.email!} /> : <AuthScreen />)}
-        {signedIn && backup?.stale && (
-          <p className="stale">
-            {t(
-              `Not backed up for ${backup.days} days. Sync or export a copy in Settings.`,
-              `已 ${backup.days} 天未備份。請在「設定」同步或匯出備份。`,
-            )}
-          </p>
-        )}
         {signedIn && (
           <main id="panel" role="tabpanel" aria-labelledby={`tab-${tab}`}>
-            {tab === 'entries' && <EntriesView today={today} autoFocus={opened} />}
-            {tab === 'summary' && <SummaryView today={today} />}
+            {backup?.stale && (
+              <p className="stale">
+                {t(
+                  `Not backed up for ${backup.days} days. Sync or export a copy in Settings.`,
+                  `已 ${backup.days} 天未備份。請在「設定」同步或匯出備份。`,
+                )}
+              </p>
+            )}
+            {tab === 'entries' && (
+              <Dashboard today={today} autoFocus={opened} onSummary={() => select('summary')} />
+            )}
+            {tab === 'summary' && <div className="overview"><SummaryView today={today} /></div>}
             {tab === 'settings' && <SettingsView persistence={persistence} today={today} />}
           </main>
         )}
       </div>
-      {signedIn && <TabBar tab={tab} onSelect={select} />}
+      {signedIn && isMobile && <TabBar tab={tab} onSelect={select} />}
     </>
   )
 }

@@ -46,8 +46,8 @@ export default defineConfig(({ mode }) => ({
         id: './',
         start_url: './',
         scope: './',
-        theme_color: '#FFC42E',
-        background_color: '#FFFFFF',
+        theme_color: '#FFFFFF',
+        background_color: '#F8F8F4',
         icons: [
           { src: 'icon-180.png', sizes: '180x180', type: 'image/png' },
           { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
@@ -67,8 +67,8 @@ export default defineConfig(({ mode }) => ({
     }),
   ],
   server: {
-    // The app calls its own address; in development that is passed on to the API server.
-    proxy: { '/api': 'http://127.0.0.1:8000' },
+    // Only the regular development build forwards requests to the API server.
+    proxy: mode === 'demo' ? undefined : { '/api': 'http://127.0.0.1:8000' },
     // Default categories live in ../config. Keep this list narrow: the repo root holds .env.
     fs: {
       allow: ['.', '../config'].map((dir) => fileURLToPath(new URL(dir, import.meta.url))),

@@ -37,29 +37,28 @@ export function SettingsView({ persistence, today }: { persistence: Persistence;
   }
 
   return (
-    <>
-      <section className="lid" aria-labelledby="safety-heading">
-        <h2 id="safety-heading">{t('Is it backed up?', '備份狀態')}</h2>
-        <dl className="facts">
-          <div>
-            <dt>{t('Last backed up', '上次同步')}</dt>
-            <dd>
-              {backup && (backup.lastBackupAt ? formatDateTime(backup.lastBackupAt) : t('Never', '尚未同步'))}
-            </dd>
-          </div>
-          <div>
-            <dt>{t('Changes not yet on the server', '尚未同步的變更')}</dt>
-            <dd>{unsynced}</dd>
-          </div>
-          <div>
-            <dt>{t('Storage on this phone', '此裝置的儲存狀態')}</dt>
-            <dd>{PERSISTENCE[persistence]}</dd>
-          </div>
-        </dl>
-      </section>
-      <div className="plate">
-        <DataFiles />
-        <section aria-labelledby="account-heading">
+    <div className="preferences">
+      <div className="preferences-stack">
+        <section className="lid" aria-labelledby="safety-heading">
+          <h2 id="safety-heading">{t('Is it backed up?', '備份狀態')}</h2>
+          <dl className="facts">
+            <div>
+              <dt>{t('Last backed up', '上次同步')}</dt>
+              <dd>
+                {backup && (backup.lastBackupAt ? formatDateTime(backup.lastBackupAt) : t('Never', '尚未同步'))}
+              </dd>
+            </div>
+            <div>
+              <dt>{t('Changes not yet on the server', '尚未同步的變更')}</dt>
+              <dd>{unsynced}</dd>
+            </div>
+            <div>
+              <dt>{t('Storage on this phone', '此裝置的儲存狀態')}</dt>
+              <dd>{PERSISTENCE[persistence]}</dd>
+            </div>
+          </dl>
+        </section>
+        <section className="plate" aria-labelledby="account-heading">
           <h2 id="account-heading">{t('Account', '帳號')}</h2>
           {settings && (
             <>
@@ -107,18 +106,19 @@ export function SettingsView({ persistence, today }: { persistence: Persistence;
             </>
           )}
           <SyncReport />
+          <footer className="credits">
+            <p>
+              {t('Powered by ', '由 TypeSafe 的決策模型 ')}<strong>Jev</strong>
+              {t(', TypeSafe’s decision model', ' 提供技術支援')}
+            </p>
+            <p>
+              {t('Made by ', '由 ')}<strong>MSKWKR</strong>{t('', ' 製作')}
+              <span className="copyright">© {today.slice(0, 4)}</span>
+            </p>
+          </footer>
         </section>
-        <footer className="credits">
-          <p>
-            {t('Powered by ', '由 TypeSafe 的決策模型 ')}<strong>Jev</strong>
-            {t(', TypeSafe’s decision model', ' 提供技術支援')}
-          </p>
-          <p>
-            {t('Made by ', '由 ')}<strong>MSKWKR</strong>{t('', ' 製作')}
-            <span className="copyright">© {today.slice(0, 4)}</span>
-          </p>
-        </footer>
       </div>
-    </>
+      <DataFiles />
+    </div>
   )
 }
