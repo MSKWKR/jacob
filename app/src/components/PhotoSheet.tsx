@@ -168,7 +168,10 @@ export function PhotoSheet({
               {PHOTO_MESSAGES[photo.status]}
             </p>
             <p className="meta">
-              {t('Photos are not saved.', '照片不會被儲存。')}
+              {t(
+                'OpenRouter processes photos when enabled. JACOB doesn’t save them.',
+                '啟用辨識時，照片會交由 OpenRouter 處理。JACOB 不會儲存照片。',
+              )}
             </p>
           </div>
         </div>

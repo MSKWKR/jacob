@@ -406,6 +406,24 @@ describe('classification', () => {
     })
   })
 
+  it('keeps a filtered expense for manual review without retrying or teaching a mapping', async () => {
+    const entry = await add('example.com')
+    server.classify = () => ({
+      category: null, status: 'needs_review', source: null, confidence: null, mapping: null,
+    })
+    await syncNow()
+    await syncNow()
+    expect(server.classifyCalls).toHaveLength(1)
+    expect(server.entries.get(entry.id)?.row).toMatchObject({
+      item: entry.item, category: null, status: 'needs_review', source: 'user',
+    })
+    expect(await db.item_mappings.count()).toBe(0)
+    await setCategory(entry.id, 'Shopping')
+    await syncNow()
+    expect(server.entries.get(entry.id)?.row).toMatchObject({ status: 'ok', category: 'Shopping' })
+    expect(server.classifyCalls).toHaveLength(1)
+  })
+
   it('stores a needs_review suggestion', async () => {
     const entry = await add('mystery')
     server.classify = () => ({

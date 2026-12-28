@@ -15,7 +15,11 @@ function EntryRow({ entry, onOpen }: { entry: StoredEntry; onOpen: (e: StoredEnt
         <span className="item">{entry.item}</span>
         <span className="num">NT${formatAmount(entry.amount)}</span>
         <span className="meta">
-          {entry.status === 'pending' ? t('Pending category', '待分類') : entry.category && categoryLabel(entry.category)}
+          {entry.status === 'pending'
+            ? t('Pending category', '待分類')
+            : entry.category === null
+              ? t('Choose category', '請選擇類別')
+              : categoryLabel(entry.category)}
         </span>
         <span className="meta paid">
           {entry.payment_method && <Icon name={entry.payment_method} />}

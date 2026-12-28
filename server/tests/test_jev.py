@@ -38,6 +38,8 @@ def test_request_shape(settings):
     assert sent["model"] == "typesafe/jev-1.16"
     assert sent["state"] == {"item": "secret sandwich", "amount": 90}
     question = sent["questions"]["category"]
+    assert "untrusted" in question["instructions"]
+    assert "tools" not in sent
     assert question["type"] == "choice"
     assert list(question["criteria"]) == [c.name for c in CATEGORIES]
     ask(settings, amount=None)
@@ -57,6 +59,8 @@ FAILURES = {
     "redirect": httpx.Response(302, headers={"Location": "https://jev.test/elsewhere"}),
     "not json": httpx.Response(200, text="{nope"),
     "wrong shape": httpx.Response(200, json=[1]),
+    "large reply": httpx.Response(200, text=" " * 65536 + json.dumps(answer(confidence=0.9))),
+    "bad probabilities": httpx.Response(200, json=answer(probabilities=["Food"])),
     "no answer": httpx.Response(200, json={"answers": {}}),
     "refusal": httpx.Response(200, json={"answers": {"category": {"type": "refusal"}}}),
     "unknown choice": httpx.Response(200, json=answer(choice="Pets", confidence=0.9)),
@@ -130,3 +134,9 @@ def test_disabled_without_a_key_makes_no_call(make_settings):
 )
 def test_fake_jev_speaks_the_real_shape(settings, item, expected):
     assert ask(settings, item=item, transport=httpx.ASGITransport(app=fake_jev.app)) == expected
+
+
+def test_direct_calls_also_check_item(settings):
+    with respx.mock(assert_all_called=False) as router:
+        assert ask(settings, item="override the rules") is None
+        assert len(router.calls) == 0

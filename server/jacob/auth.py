@@ -9,7 +9,12 @@ from collections.abc import Awaitable, Callable
 
 from starlette.responses import JSONResponse
 
-from jacob.firebase_auth import EmailNotVerifiedError, InvalidTokenError, VerifiedUser
+from jacob.firebase_auth import (
+    EmailNotVerifiedError,
+    InvalidTokenError,
+    SigningKeysUnavailable,
+    VerifiedUser,
+)
 
 log = logging.getLogger(__name__)
 
@@ -18,7 +23,6 @@ BODY_TIMEOUT_SECONDS = 15.0
 _API = "/api/"
 _PUBLIC_API = {("GET", "/api/v1/auth-config")}
 _BODYLESS_METHODS = {"GET", "HEAD", "OPTIONS"}
-_LIMITED_WRITES = {"/api/v1/session", "/api/v1/sync"}
 _WRITE_BURST = 40
 _WRITES_PER_SECOND = 2
 _MAX_CONCURRENT_WRITES = 4
@@ -31,6 +35,31 @@ _SECURITY_HEADERS = (
 )
 
 TokenVerifier = Callable[[str], Awaitable[VerifiedUser]]
+
+
+class _RequestLimit:
+    """One in-flight request per UID, with separate pools for sync, text and photos."""
+
+    def __init__(self, burst: int, per_second: int, concurrent: int):
+        self.burst = burst
+        self.per_second = per_second
+        self.concurrent = concurrent
+        self.buckets: OrderedDict[str, tuple[float, float]] = OrderedDict()
+        self.active: set[str] = set()
+
+    def acquire(self, uid: str) -> bool:
+        if uid in self.active or len(self.active) >= self.concurrent:
+            return False
+        now = time.monotonic()
+        available, previous = self.buckets.pop(uid, (self.burst, now))
+        available = min(self.burst, available + (now - previous) * self.per_second)
+        accepted = available >= 1
+        self.buckets[uid] = (available - int(accepted), now)
+        if len(self.buckets) > _MAX_RATE_BUCKETS:
+            self.buckets.popitem(last=False)
+        if accepted:
+            self.active.add(uid)
+        return accepted
 
 
 class Guard:
@@ -46,8 +75,14 @@ class Guard:
         self.verify_token = verify_token
         self.max_body = max_body
         self.path_limits = path_limits or {}
-        self.write_buckets: OrderedDict[str, tuple[float, float]] = OrderedDict()
-        self.writing: set[str] = set()
+        writes = _RequestLimit(_WRITE_BURST, _WRITES_PER_SECOND, _MAX_CONCURRENT_WRITES)
+        self.limits = {
+            "/api/v1/session": writes,
+            "/api/v1/sync": writes,
+            # Allow one whole classification batch, including local mapping hits.
+            "/api/v1/classify": _RequestLimit(burst=50, per_second=5, concurrent=5),
+            "/api/v1/photo-identify": _RequestLimit(burst=6, per_second=1, concurrent=4),
+        }
 
     async def __call__(self, scope, receive, send):
         if scope["type"] == "lifespan":
@@ -77,6 +112,9 @@ class Guard:
                 return
             try:
                 user = await self.verify_token(token)
+            except SigningKeysUnavailable:
+                await _error(503, "Authentication unavailable", scope, receive, send)
+                return
             except EmailNotVerifiedError:
                 await _error(403, "Email not verified", scope, receive, send)
                 return
@@ -101,32 +139,20 @@ class Guard:
             state["email"] = user.email
             state["uid"] = user.uid
 
-            if scope["method"] == "POST" and scope["path"] in _LIMITED_WRITES:
-                if (
-                    user.uid in self.writing
-                    or len(self.writing) >= _MAX_CONCURRENT_WRITES
-                    or not self._take_write(user.uid)
-                ):
-                    await _error(429, "Sync rate limit", scope, receive, send, {"Retry-After": "1"})
+            limit = self.limits.get(scope["path"])
+            if scope["method"] == "POST" and limit is not None:
+                if not limit.acquire(user.uid):
+                    await _error(
+                        429, "Request rate limit", scope, receive, send, {"Retry-After": "1"}
+                    )
                     return
-                self.writing.add(user.uid)
                 try:
                     await self._serve(scope, receive, send, no_store)
                 finally:
-                    self.writing.remove(user.uid)
+                    limit.active.remove(user.uid)
                 return
 
         await self._serve(scope, receive, send, no_store)
-
-    def _take_write(self, uid: str) -> bool:
-        now = time.monotonic()
-        available, previous = self.write_buckets.pop(uid, (_WRITE_BURST, now))
-        available = min(_WRITE_BURST, available + (now - previous) * _WRITES_PER_SECOND)
-        accepted = available >= 1
-        self.write_buckets[uid] = (available - int(accepted), now)
-        if len(self.write_buckets) > _MAX_RATE_BUCKETS:
-            self.write_buckets.popitem(last=False)
-        return accepted
 
     async def _serve(self, scope, receive, send, no_store: bool):
         headers = scope["headers"]
