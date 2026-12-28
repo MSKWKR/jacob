@@ -467,7 +467,7 @@ main {
   main { padding-block: 16px 32px; }
   .dashboard, .overview, .preferences { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; }
   .entry-tools { display: contents; }
-  .breakdown { grid-row: 4; }
+  .breakdown { display: none; }
   .spending-card { aspect-ratio: 3; }
   .entry-form { row-gap: 12px; }
   .chips label > span { min-height: 44px; }

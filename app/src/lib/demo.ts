@@ -34,7 +34,25 @@ const samples: Sample[] = [
   [32, t('High speed rail', '高鐵車票'), 1490, 'Transportation', 'card'],
   [35, t('Farmers market', '農夫市集'), 650, 'Food', 'cash'],
   [40, t('Headphones', '耳機'), 2200, 'Electronics', 'card'],
+  [3, t('Bubble tea', '珍珠奶茶'), 65, 'Food', 'cash'],
+  [4, t('YouBike', 'YouBike 微笑單車'), 20, 'Transportation', 'card'],
+  [5, t('Breakfast shop', '早餐店'), 95, 'Food', 'cash'],
+  [7, t('Clinic co-pay', '診所掛號費'), 200, 'Health', 'cash'],
+  [9, t('Ramen', '拉麵'), 290, 'Food', 'card'],
+  [10, t('Haircut', '剪髮'), 500, 'Health', 'cash'],
+  [12, t('USB-C cable', 'USB-C 充電線'), 390, 'Electronics', 'card'],
+  [15, t('Electricity bill', '電費'), 1180, 'Utilities', 'card'],
+  [17, t('Convenience store', '超商購物'), 145, 'Food', 'card'],
+  [18, t('Laundry', '洗衣'), 120, 'Clothes', 'cash'],
+  [20, t('Textbook', '參考書'), 480, 'Education', 'card'],
+  [21, t('Bakery', '麵包店'), 160, 'Food', 'cash'],
+  [24, t('Bus fare', '公車'), 30, 'Transportation', 'card'],
+  [27, t('Dentist checkup', '牙科檢查'), 250, 'Health', 'cash'],
+  [30, t('Streaming subscription', '串流訂閱'), 270, 'Entertainment', 'card'],
+  [38, t('Winter jacket', '保暖外套'), 1680, 'Clothes', 'card'],
 ]
+
+const DEMO_SEED_CURSOR = 2
 
 function sampleEntries(rows = samples, firstId = 10): Entry[] {
   const now = new Date()
@@ -77,14 +95,22 @@ export function demoResponse(path: string, body: unknown): unknown {
       return { apiKey: 'demo', authDomain: 'demo', projectId: 'demo' }
     case '/api/v1/session':
       return { ledger: 'demo', email: 'demo@jacob.local' }
-    case '/api/v1/sync':
+    case '/api/v1/sync': {
+      const since =
+        typeof body === 'object' && body !== null && 'since' in body && typeof body.since === 'number'
+          ? body.since
+          : null
       return {
-        cursor: 1,
+        cursor: DEMO_SEED_CURSOR,
         server_id: 'demo',
         full_resync: false,
-        changes: { entries: (body as { since: number | null }).since === null ? sampleEntries() : [], item_mappings: [] },
+        changes: {
+          entries: since === null || since < DEMO_SEED_CURSOR ? sampleEntries() : [],
+          item_mappings: [],
+        },
         categories: categories.map(({ name }) => name),
       }
+    }
     case '/api/v1/classify':
       return { status: 'ok', category: 'Other', confidence: 0.5, source: 'jev' }
   }

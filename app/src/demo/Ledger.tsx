@@ -9,7 +9,7 @@ import { getCategories } from '../lib/settings'
 import type { StoredEntry } from '../lib/types'
 import { Icon } from './Icon'
 
-const PAGE = 12
+const PAGE = 20
 
 export function Ledger({ today }: { today: string }) {
   const [limit, setLimit] = useState(PAGE)
@@ -21,7 +21,7 @@ export function Ledger({ today }: { today: string }) {
   const query = normalize(term)
   const active = Boolean(query || filter)
   const recent = useCachedLiveQuery(
-    `recent:${limit}:${active}`,
+    `recent:${limit}:${filter}:${query}`,
     () => recentEntries(limit, (entry) =>
       (!filter || filter === entry.category) && (!query || normalize(entry.item).includes(query))),
     [limit, query, filter],
