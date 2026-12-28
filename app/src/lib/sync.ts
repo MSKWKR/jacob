@@ -225,12 +225,19 @@ async function applyClassification(
 ): Promise<boolean> {
   if (!isRecord(result)) return false
   const { category, status, confidence, source, mapping } = result
-  if ((status !== 'ok' && status !== 'needs_review') || !isValidCategory(category)) return false
+  if (status !== 'ok' && status !== 'needs_review') return false
+  // A filtered item has no model suggestion. Keep the entry and stop automatic retries.
+  if (!isValidCategory(category) && !(status === 'needs_review' && category === null)) return false
   return db.transaction('rw', db.entries, db.item_mappings, db.meta, async () => {
     if (epoch !== getSessionEpoch() || (await getMeta<string>('ledger')) !== expectedLedger) {
       return false
     }
-    if (isMapping(mapping)) {
+    if (
+      category !== null &&
+      isMapping(mapping) &&
+      mapping.item === key &&
+      mapping.category === category
+    ) {
       const incoming = pickMapping(mapping)
       const local = await db.item_mappings.get(incoming.item)
       if (!local || !mappingBeats(local, incoming)) {
@@ -247,7 +254,9 @@ async function applyClassification(
           e.status = status
           e.confidence =
             typeof confidence === 'number' && confidence >= 0 && confidence <= 1 ? confidence : null
-          e.source = SOURCES.includes(source) ? (source as Source) : 'jev'
+          if (category !== null) {
+            e.source = SOURCES.includes(source) ? (source as Source) : 'jev'
+          }
           e.updated_at = bumpIso(e.updated_at)
           e.dirty = 1
         })) > 0

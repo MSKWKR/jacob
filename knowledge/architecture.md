@@ -2,7 +2,7 @@
 
 ```
 iPhone PWA                         Docker host
-  React + Dexie/IndexedDB   --->   tailscale (HTTPS :443) -> jacob:8787 (FastAPI) -> OpenRouter (Jev)
+  React + Dexie/IndexedDB   --->   tailscale (HTTPS :443) -> jacob:8787 (FastAPI) -> OpenRouter (Jev and vision)
   works offline            Tailscale                          |  SQLite (WAL)
                                                 one SQLite DB per ledger -> per-ledger backups
 ```
@@ -30,12 +30,13 @@ in `categoryStyle.ts`: related categories share a hue, so an icon or a name alwa
 |---|---|
 | `jacob/main.py`, `jacob/auth.py`, `jacob/webapp.py` | Routes; token, origin and size guard; the app's files |
 | `jacob/sync.py`, `jacob/db.py`, `jacob/models.py` | Merge rules and the only write paths; schema; validation |
-| `jacob/classify.py`, `jacob/jev.py` | Classification order; the only code that knows OpenRouter |
+| `jacob/classify.py`, `jacob/jev.py`, `jacob/photo.py` | Category lookup, Jev decisions and photo identification |
+| `jacob/model_input.py`, `jacob/openrouter.py` | Item screening and bounded provider requests |
 | `import_csv.py`, `backup.py`, `accuracy.py` | Command line tools |
 
-API routes include `GET /health`, `POST /api/v1/session`, `POST /api/v1/sync`, `POST /api/v1/classify` and
-`GET /api/v1/summary?month=YYYY-MM`. Pairing uses the device code to find its ledger. The other API routes
-require the code and the matching `X-Jacob-Ledger` header. Each storage operation uses the authenticated ledger.
+The health check and Firebase web configuration are public. A verified Firebase ID token establishes
+the ledger at `POST /api/v1/session`. Sync, classification, photo identification and monthly summary
+also require the matching `X-Jacob-Ledger` header. See [security and AI controls](security.md).
 
 ## Classification
 
@@ -43,9 +44,11 @@ require the code and the matching `X-Jacob-Ledger` header. Each storage operatio
 2. Otherwise the entry is `pending`. At sync, the phone asks the server, one call per distinct item, at most 50 per
    run, in random order. A run stops after 3 failures in a row (a `pending` answer counts), at once if the server
    cannot be reached or rejects the request, or as soon as a new sync is requested; the next sync continues.
-3. The server checks its mappings, then asks Jev once (no retries).
-4. Confidence at or above `JACOB_CONFIDENCE_THRESHOLD`: `ok`, and remembered. Below: `needs_review` with a
-   suggestion. Failure or no key: stays `pending`, tried again at a later sync.
+3. The server checks its mappings, then screens the item. Filtered items get `needs_review` with
+   no category and no upstream call. The person can set a category from the entry editor.
+4. Otherwise the server asks Jev once. A valid answer gets `ok` and is remembered regardless of
+   confidence. The legacy `JACOB_CONFIDENCE_THRESHOLD` setting has no effect. Failure or no key
+   leaves the entry `pending` for a later sync.
 5. When you confirm or change a category, that choice is remembered and beats the model.
 
 A mapping whose category is no longer configured is ignored.

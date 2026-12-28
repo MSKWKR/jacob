@@ -31,6 +31,7 @@ RUN apk upgrade --no-cache \
 ENV PATH=/app/.venv/bin:$PATH \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
+    VIPS_CONCURRENCY=1 \
     JACOB_LEDGER_DIR=/data/ledgers \
     JACOB_BACKUP_DIR=/backups \
     JACOB_CATEGORIES_FILE=/config/categories.json \

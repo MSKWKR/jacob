@@ -1,4 +1,3 @@
-import asyncio
 import logging
 import os
 import sqlite3
@@ -116,8 +115,6 @@ def create_app(
     async def lifespan(app: FastAPI):
         async with httpx.AsyncClient() as client:
             app.state.http = client
-            app.state.classify_semaphore = asyncio.Semaphore(classify._MAX_CONCURRENT_CLASSIFY)
-            app.state.photo_semaphore = asyncio.Semaphore(photo._MAX_CONCURRENT_PHOTO)
             if verify_token is None:
                 verifier_holder["default"] = FirebaseVerifier(
                     settings.firebase_project_id,
@@ -201,7 +198,6 @@ def create_app(
             client=request.app.state.http,
             settings=await run_in_threadpool(_ledger, request.state.ledger),
             categories=categories,
-            semaphore=getattr(request.app.state, "classify_semaphore", None),
         )
 
     @app.post("/api/v1/photo-identify")
@@ -212,14 +208,17 @@ def create_app(
         jpeg = await request.body()
         if len(jpeg) > photo.MAX_PHOTO:
             raise HTTPException(413, "Photo too large")
-        if not photo.looks_like_jpeg(jpeg):
+        media_type = request.headers.get("content-type", "").partition(";")[0].strip().lower()
+        if media_type and media_type != "image/jpeg":
+            raise HTTPException(415, "Expected image/jpeg")
+        jpeg = await run_in_threadpool(photo.prepare_jpeg, jpeg)
+        if jpeg is None:
             raise HTTPException(415, "Not a JPEG photo")
         return await photo.identify(
             jpeg,
             locale,
             client=request.app.state.http,
             settings=await run_in_threadpool(_ledger, request.state.ledger),
-            semaphore=getattr(request.app.state, "photo_semaphore", None),
         )
 
     @app.get("/api/v1/summary")

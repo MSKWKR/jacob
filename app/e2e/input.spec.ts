@@ -126,7 +126,7 @@ test('photo identifies an item, lets the user enter the amount, and Jev categori
 
   const dialog = page.getByRole('dialog', { name: 'Add from photo' })
   await expect(dialog).toBeVisible()
-  await expect(dialog.getByText('Photos are not saved.')).toBeVisible()
+  await expect(dialog.getByText(/OpenRouter processes photos when enabled/)).toBeVisible()
   await expect(dialog.getByLabel('Item', { exact: true })).toHaveValue('Chicken Bento')
   await dialog.getByLabel('Amount', { exact: true }).fill('90')
   await dialog.getByRole('button', { name: 'Add', exact: true }).click()

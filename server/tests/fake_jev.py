@@ -48,7 +48,7 @@ async def app(scope, receive, send):
 async def _chat(raw: bytes, send):
     try:
         request = json.loads(raw)
-        content = request["messages"][0]["content"]
+        content = request["messages"][-1]["content"]
         text = next(part["text"] for part in content if part.get("type") == "text")
         image_url = next(
             part["image_url"]["url"] for part in content if part.get("type") == "image_url"

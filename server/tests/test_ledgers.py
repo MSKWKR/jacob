@@ -162,3 +162,29 @@ def test_ledger_targets_ignores_temp_dotfiles(make_settings):
     (settings.ledger_root / f"{LEDGER}.db").write_text("")
     targets = backup.ledger_targets(settings)
     assert [target.ledger for target in targets] == [LEDGER]
+
+
+@pytest.mark.parametrize(
+    ("path", "burst", "status"),
+    [("/api/v1/photo-identify", 6, 415), ("/api/v1/classify", 50, 422)],
+)
+def test_model_request_limit_before_processing_is_per_account(
+    make_settings, monkeypatch, path, burst, status
+):
+    # Freeze only the guard's clock, leaving the async runtime's own timers intact.
+    from types import SimpleNamespace
+
+    now = 0
+    monkeypatch.setattr("jacob.auth.time", SimpleNamespace(monotonic=lambda: now))
+    other_token = mint_token(uid=OTHER_UID, email=OTHER_EMAIL)
+    other = {"Authorization": f"Bearer {other_token}", "X-Jacob-Ledger": OTHER_LEDGER}
+    with TestClient(create_app(make_settings()), headers=AUTH) as client:
+        for _ in range(burst):
+            assert client.post(path).status_code == status
+        denied = client.post(path, content=b"x" * 700000)
+        assert denied.status_code == 429
+        assert denied.headers["retry-after"] == "1"
+        assert client.post(path, headers=other).status_code == status
+        assert client.post("/api/v1/sync", json=body()).status_code == 200
+        now += 1
+        assert client.post(path).status_code == status

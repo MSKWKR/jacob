@@ -36,6 +36,19 @@ test('classifies a new entry once signed in', async ({ page, server }) => {
     ])
 })
 
+test('a filtered item can be categorized manually', async ({ page, server }) => {
+  await connect(page, server)
+  await add(page, 'example.com 50')
+  await expect(row(page, /example.com NT\$50 Choose category/)).toBeVisible()
+  await expect.poll(() => server.entries('category', 'status')).toEqual([
+    { category: null, status: 'needs_review' },
+  ])
+  const dialog = await openEntry(page, /example.com/)
+  await dialog.getByLabel('Category').selectOption('Shopping')
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(row(page, /example.com NT\$50 Shopping/)).toBeVisible()
+})
+
 test('classifies a Chinese item typed without spaces', async ({ page, server }) => {
   await connect(page, server)
 

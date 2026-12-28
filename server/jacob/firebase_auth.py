@@ -27,6 +27,10 @@ class AuthError(Exception):
     """Base authentication error."""
 
 
+class SigningKeysUnavailable(AuthError):
+    """No current Firebase signing keys. The client should retry later."""
+
+
 class InvalidTokenError(AuthError):
     """Token is missing, malformed, expired, or has an invalid signature."""
 
@@ -65,7 +69,7 @@ class FirebaseVerifier:
         self._lock = asyncio.Lock()
         self._keys: dict[str, object] = {}
         self._expires_at = 0.0
-        self._last_fetch_at = 0.0
+        self._last_fetch_at = -_REFRESH_COOLDOWN_SECONDS
 
     async def _fetch_keys(self) -> None:
         now = time.monotonic()
@@ -80,14 +84,10 @@ class FirebaseVerifier:
             payload = response.json()
         except Exception as exc:
             log.warning("failed to fetch Firebase JWKS: %s", type(exc).__name__)
-            if not self._keys:
-                raise InvalidTokenError("Unable to fetch signing keys") from None
             return
 
         raw_keys = payload.get("keys") if isinstance(payload, dict) else None
         if not isinstance(raw_keys, list) or not raw_keys:
-            if not self._keys:
-                raise InvalidTokenError("Signing keys response was empty")
             return
 
         parsed: dict[str, object] = {}
@@ -100,8 +100,6 @@ class FirebaseVerifier:
                 log.warning("skipping unreadable Firebase JWK: %s", type(exc).__name__)
                 continue
         if not parsed:
-            if not self._keys:
-                raise InvalidTokenError("No usable signing keys")
             return
 
         self._keys = parsed
@@ -120,13 +118,13 @@ class FirebaseVerifier:
             return key
         async with self._lock:
             now = time.monotonic()
-            if not self._keys or now >= self._expires_at:
-                if not self._keys or now - self._last_fetch_at >= _REFRESH_COOLDOWN_SECONDS:
-                    await self._fetch_keys()
-            key = self._keys.get(kid)
-            if key is None and now - self._last_fetch_at >= _REFRESH_COOLDOWN_SECONDS:
+            if (
+                now >= self._expires_at or kid not in self._keys
+            ) and now - self._last_fetch_at >= _REFRESH_COOLDOWN_SECONDS:
                 await self._fetch_keys()
-                key = self._keys.get(kid)
+            if time.monotonic() >= self._expires_at:
+                raise SigningKeysUnavailable
+            key = self._keys.get(kid)
         if key is None:
             raise InvalidTokenError("Unknown signing key")
         return key

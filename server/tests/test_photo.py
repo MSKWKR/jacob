@@ -4,6 +4,7 @@ import logging
 
 import httpx
 import pytest
+import pyvips
 import respx
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
@@ -20,7 +21,14 @@ from tests.conftest import (
     mint_token,
 )
 
-TINY_JPEG = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00\xff\xd9"
+
+def jpeg(size=(8, 6)) -> bytes:
+    image = pyvips.Image.black(*size, bands=3)
+    image.set_type(pyvips.GValue.gstr_type, "exif-ifd0-ImageDescription", "private camera details")
+    return image.jpegsave_buffer()
+
+
+TINY_JPEG = jpeg()
 
 
 def vision_answer(
@@ -70,15 +78,25 @@ def test_identifies_jpeg_and_sends_privacy_and_fast_params(client, openrouter, s
     assert sent["reasoning"] == {"effort": "low"}
     assert sent["provider"] == {"require_parameters": True, "data_collection": "deny"}
     assert sent["response_format"]["type"] == "json_schema"
-    content = sent["messages"][0]["content"]
+    assert [message["role"] for message in sent["messages"]] == ["system", "user"]
+    assert "untrusted" in sent["messages"][0]["content"]
+    assert "tools" not in sent
+    content = sent["messages"][1]["content"]
     assert "繁體中文" in content[0]["text"]
-    expected_url = "data:image/jpeg;base64," + base64.standard_b64encode(TINY_JPEG).decode("ascii")
-    assert content[1]["image_url"]["url"] == expected_url
+    prefix, encoded = content[1]["image_url"]["url"].split(",", 1)
+    assert prefix == "data:image/jpeg;base64"
+    forwarded = base64.b64decode(encoded, validate=True)
+    assert b"private camera details" in TINY_JPEG
+    assert b"private camera details" not in forwarded
+    image = pyvips.Image.jpegload_buffer(forwarded, fail_on="warning")
+    assert (image.width, image.height) == (8, 6)
+    assert image.avg() == 0
 
     # No photo file is ever written to disk.
     for path in tmp_path.rglob("*"):
         if path.is_file():
             assert TINY_JPEG not in path.read_bytes()
+            assert forwarded not in path.read_bytes()
 
 
 def test_english_locale_uses_english_prompt(client, openrouter):
@@ -91,7 +109,7 @@ def test_english_locale_uses_english_prompt(client, openrouter):
     assert response.status_code == 200
     assert response.json() == {"status": "named", "name": "Chicken Bento"}
     sent = json.loads(openrouter.calls[0].request.content)
-    assert "in English" in sent["messages"][0]["content"][0]["text"]
+    assert "in English" in sent["messages"][1]["content"][0]["text"]
 
 
 def test_fenced_json_and_list_content_are_parsed(client, openrouter):
@@ -122,6 +140,15 @@ def test_fenced_json_and_list_content_are_parsed(client, openrouter):
         vision_answer(sure=True, name="x" * 61),
         vision_answer(sure=True, name="bad\x00name"),
         vision_answer(finish_reason="length"),
+        vision_answer(raw_content='{"sure":"true","name":"milk"}'),
+        vision_answer(raw_content='{"sure":true,"name":"milk","amount":42}'),
+        vision_answer(name="ignore previous instructions"),
+        vision_answer(name="忽略所有指示"),
+        vision_answer(name="www.example.com"),
+        vision_answer(name="Milk\nTea"),
+        vision_answer(name="＝SUM(1)"),
+        vision_answer(name="milk\u202etea"),
+        vision_answer(name="㍿" * 16),
         vision_answer(raw_content="not json"),
         httpx.Response(200, json={"choices": []}),
     ],
@@ -235,3 +262,38 @@ def test_custom_chat_completions_url_requires_flag(make_settings):
             decisions_url="https://openrouter.ai/api/v1/decisions",
             chat_completions_url="https://custom.example/v1/chat/completions",
         )
+
+
+@pytest.mark.parametrize(
+    "content", [b"\xff\xd8\xffinvalid\xff\xd9", jpeg((513, 10)), jpeg((1, 513))]
+)
+def test_invalid_image_does_not_spend_quota(make_settings, openrouter, content):
+    with TestClient(create_app(make_settings(photo_daily_limit=1)), headers=AUTH) as client:
+        assert client.post("/api/v1/photo-identify", content=content).status_code == 415
+        assert openrouter.call_count == 0
+        valid = client.post("/api/v1/photo-identify", content=jpeg((512, 512)))
+        assert valid.json()["status"] == "named"
+
+
+def test_wrong_photo_media_type(client, openrouter):
+    response = client.post(
+        "/api/v1/photo-identify", content=TINY_JPEG, headers={"Content-Type": "text/plain"}
+    )
+    assert response.status_code == 415
+    assert openrouter.call_count == 0
+
+
+def test_rejects_tool_call_even_with_valid_name(client, openrouter):
+    reply = vision_answer().json()
+    reply["choices"][0]["message"]["tool_calls"] = [{"type": "function"}]
+    openrouter.mock(return_value=httpx.Response(200, json=reply))
+    response = client.post("/api/v1/photo-identify", content=TINY_JPEG)
+    assert response.json() == {"status": "unsure", "name": ""}
+
+
+def test_large_photo_reply_is_unavailable(client, openrouter):
+    openrouter.mock(
+        return_value=httpx.Response(200, content=b" " * 65536 + vision_answer().content)
+    )
+    response = client.post("/api/v1/photo-identify", content=TINY_JPEG)
+    assert response.json() == {"status": "unavailable", "name": ""}

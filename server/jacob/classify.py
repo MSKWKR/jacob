@@ -1,6 +1,5 @@
 """Classification order: stored mapping, then Jev."""
 
-import asyncio
 from contextlib import closing
 from datetime import UTC, datetime
 
@@ -9,11 +8,9 @@ from starlette.concurrency import run_in_threadpool
 
 from jacob import db, jev, sync
 from jacob.config import Category, Settings
+from jacob.model_input import is_model_item
 from jacob.models import ClassifyRequest, ClassifyResponse, ItemMapping
 from jacob.normalize import normalize
-
-_MAX_CONCURRENT_CLASSIFY = 5
-_QUEUE_TIMEOUT_SECONDS = 0.25
 
 
 async def classify(
@@ -22,7 +19,6 @@ async def classify(
     client: httpx.AsyncClient,
     settings: Settings,
     categories: list[Category],
-    semaphore: asyncio.Semaphore | None = None,
 ) -> ClassifyResponse:
     item = normalize(request.item)
     names = {category.name for category in categories}
@@ -30,25 +26,18 @@ async def classify(
     hit = await run_in_threadpool(_lookup, settings, item, names)
     if hit is not None:
         return hit
+    if not is_model_item(request.item):
+        # Permanent, local decision. Do not spend quota or retry this entry every sync.
+        return ClassifyResponse(status="needs_review")
     if not settings.openrouter_api_key.get_secret_value():
         return ClassifyResponse(status="pending")
 
-    if semaphore is not None:
-        try:
-            async with asyncio.timeout(_QUEUE_TIMEOUT_SECONDS):
-                await semaphore.acquire()
-        except TimeoutError:
-            return ClassifyResponse(status="pending")
-    try:
-        if not await run_in_threadpool(_reserve_classification, settings):
-            return ClassifyResponse(status="pending")
-        # No connection or transaction is held across this network call.
-        result = await jev.classify(
-            item, request.amount, client=client, settings=settings, categories=categories
-        )
-    finally:
-        if semaphore is not None:
-            semaphore.release()
+    if not await run_in_threadpool(_reserve_classification, settings):
+        return ClassifyResponse(status="pending")
+    # No connection or transaction is held across this network call.
+    result = await jev.classify(
+        item, request.amount, client=client, settings=settings, categories=categories
+    )
     if result is None:
         return ClassifyResponse(status="pending")
     category, confidence = result
