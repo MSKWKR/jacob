@@ -1,4 +1,4 @@
-import { Icon } from '../demo/Icon'
+import { Icon } from './Icon'
 import { useRef } from 'react'
 import { categoryLabel, t } from '../lib/locale'
 import { gsap, MOTION, prefersReducedMotion, useGSAP } from '../lib/motion'
@@ -7,23 +7,21 @@ import type { StoredEntry } from '../lib/types'
 import { CategoryTile } from './CategoryTile'
 import { formatAmount, formatDay, PAYMENT_LABELS } from './format'
 
-const demo = import.meta.env.MODE === 'demo'
-
 function EntryRow({ entry, onOpen }: { entry: StoredEntry; onOpen: (e: StoredEntry) => void }) {
   return (
     <li data-entry-id={entry.id}>
       <button type="button" className="entry-row" onClick={() => onOpen(entry)}>
         <CategoryTile category={entry.status === 'pending' ? null : entry.category} />
         <span className="item">{entry.item}</span>
-        <span className="num">{demo && 'NT$'}{formatAmount(entry.amount)}</span>
+        <span className="num">NT${formatAmount(entry.amount)}</span>
         <span className="meta">
           {entry.status === 'pending' ? t('Pending category', '待分類') : entry.category && categoryLabel(entry.category)}
         </span>
         <span className="meta paid">
-          {demo && entry.payment_method && <Icon name={entry.payment_method} />}
+          {entry.payment_method && <Icon name={entry.payment_method} />}
           {entry.payment_method && PAYMENT_LABELS[entry.payment_method]}
         </span>
-        {demo && <Icon name="next" />}
+        <Icon name="next" />
       </button>
     </li>
   )
@@ -79,7 +77,7 @@ export function EntryList({
   if (recent.entries.length === 0) {
     return (
       <p className="empty">
-        {t('Nothing here yet. Type', '還沒有任何支出。在上方輸入')} <strong>{t('chicken bento 90', '雞腿便當 90')}</strong> {t('in the box above and press Add.', '後按「新增」。')}
+        {t('Nothing here yet. Type', '還沒有任何支出。在上方輸入')} <strong>{t('chicken bento 90', '雞腿便當 90')}</strong> {t('in the box above and press Add entry.', '後按「新增」。')}
       </p>
     )
   }
@@ -95,7 +93,7 @@ export function EntryList({
         <div key={date} className="day">
           <h2 className="day-head">
             <span>{formatDay(date, today)}</span>
-            <span className="num">{demo && 'NT$'}{formatAmount(recent.dayTotals[date])}</span>
+            <span className="num">NT${formatAmount(recent.dayTotals[date])}</span>
           </h2>
           <ul>
             {entries.map((entry) => (

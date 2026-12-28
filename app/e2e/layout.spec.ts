@@ -12,13 +12,14 @@ test.describe('desktop scrollbar layout', () => {
       await page.setViewportSize({ width, height: 800 })
       for (const tab of ['Entries', 'Settings', 'Summary'] as const) {
         await goTo(page, tab)
-        const edges = await page.locator('header, .lid, .tabs').evaluateAll((elements) =>
+        const selector = width <= 880 ? 'header, .tabs' : 'header'
+        const edges = await page.locator(selector).evaluateAll((elements) =>
           elements.map((element) => {
             const { left, right } = element.getBoundingClientRect()
             return [left, document.documentElement.clientWidth - right]
           }),
         )
-        expect(edges).toEqual([[0, 0], [0, 0], [0, 0]])
+        expect(edges).toEqual(width <= 880 ? [[0, 0], [0, 0]] : [[0, 0]])
       }
     }
   })
@@ -43,57 +44,40 @@ test('the edit date picker aligns with the other three fields on narrow screens'
   }
 })
 
-test('only the four outside corners of the entry form have the larger radius', async ({ page, server }) => {
+test('mobile hides the category breakdown on Entries while desktop shows it', async ({ page, server }) => {
   await openApp(page)
   await connect(page, server)
-  const compartments = page.locator('.entry-box > *')
-  await expect(compartments).toHaveCount(4)
-  const corners = await compartments.evaluateAll((cells) =>
-    cells.map((cell) => {
-      const style = getComputedStyle(cell)
-      return [style.borderTopLeftRadius, style.borderTopRightRadius, style.borderBottomRightRadius, style.borderBottomLeftRadius]
-    }),
-  )
-  expect(corners).toEqual([
-    ['18px', '5px', '5px', '5px'],
-    ['5px', '18px', '5px', '5px'],
-    ['5px', '5px', '5px', '18px'],
-    ['5px', '5px', '18px', '5px'],
-  ])
+  await add(page, 'tea 30')
+
+  const breakdown = page.locator('.breakdown')
+  await expect(breakdown).toBeHidden()
+
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await expect(breakdown).toBeVisible()
 })
 
-test('payment highlights keep their rounded corners inside the entry form', async ({ page, server }) => {
+test('entries page paginates with Show more', async ({ page, server }) => {
   await openApp(page)
   await connect(page, server)
-  const payment = page.getByRole('group', { name: 'Payment' })
-  const indicator = payment.locator('.chips-indicator')
-  // Cash bottom-left follows the 18px corner (14px); outer 5px corners soften to 4px with 5px dividers.
-  const expected: Record<string, string> = {
-    Cash: '4px 5px 5px 14px',
-    Card: '5px',
-    COD: '5px 4px 4px 5px',
-  }
-  for (const method of ['Cash', 'Card', 'COD']) {
-    await payment.getByRole('radio', { name: method }).check()
-    const corners = expected[method]
-    await expect(payment.locator('input:checked + span')).toHaveCSS('border-radius', corners)
-    await expect(indicator).toHaveCSS('clip-path', new RegExp(`round ${corners}\\)$`))
-  }
+  for (let index = 0; index < 21; index++) await add(page, `Tea ${index} 30`)
+
+  await expect(page.locator('.entry-row')).toHaveCount(20)
+  const more = page.getByRole('button', { name: 'Show more', exact: true })
+  await expect(more).toBeVisible()
+  await more.click()
+  await expect(page.locator('.entry-row')).toHaveCount(21)
+  await expect(more).toBeHidden()
 })
 
-test('payment selection follows keyboard input and stays still with reduced motion', async ({ page, server }) => {
+test('payment selection follows keyboard input', async ({ page, server }) => {
   await openApp(page)
   await connect(page, server)
   const payment = page.getByRole('group', { name: 'Payment' })
   await payment.getByRole('radio', { name: 'Cash' }).check()
   await page.keyboard.press('ArrowRight')
   await expect(payment.getByRole('radio', { name: 'Card' })).toBeChecked()
-  const indicator = payment.locator('.chips-indicator')
-  await expect(indicator).toHaveCSS('transition-duration', '0s')
-  await page.emulateMedia({ reducedMotion: 'reduce' })
-  await payment.getByRole('radio', { name: 'COD' }).check()
-  await expect(indicator).toHaveAttribute('data-method', 'cod')
-  await expect(indicator).toHaveCSS('transition-duration', '0s')
+  await page.keyboard.press('ArrowRight')
+  await expect(payment.getByRole('radio', { name: 'COD' })).toBeChecked()
 })
 
 test('an empty month keeps the chart aligned with a populated month', async ({ page, server }) => {
@@ -106,16 +90,16 @@ test('an empty month keeps the chart aligned with a populated month', async ({ p
   const corners = () => page.locator('.filling').evaluateAll((tiles) =>
     tiles.map((tile) => getComputedStyle(tile).borderRadius),
   )
-  await expect(total).toHaveText('30')
-  expect(await corners()).toEqual(['16px'])
+  await expect(total).toHaveText('NT$30')
+  expect(await corners()).toEqual(['22px'])
   const top = await chartTop()
   await page.getByRole('button', { name: 'Previous month' }).click()
-  await expect(total).toHaveText('0')
+  await expect(total).toHaveText('NT$0')
   await expect(page.locator('.empty')).toBeVisible()
   expect(await chartTop()).toBe(top)
   // The left tile spans two outside corners. Only the top and bottom right tiles own one each.
-  expect(await corners()).toEqual(['16px 5px 5px 16px', '5px 16px 5px 5px', '5px', '5px 5px 16px'])
+  expect(await corners()).toEqual(['22px 8px 8px 22px', '8px 22px 8px 8px', '8px', '8px 8px 22px'])
   await page.getByRole('button', { name: 'Next month' }).click()
-  await expect(total).toHaveText('30')
+  await expect(total).toHaveText('NT$30')
   expect(await chartTop()).toBe(top)
 })

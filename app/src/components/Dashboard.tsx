@@ -1,13 +1,13 @@
-import { EntryForm } from '../components/EntryForm'
-import { formatAmount, formatShare } from '../components/format'
-import { useCachedLiveQuery } from '../components/useCachedLiveQuery'
 import { monthOf } from '../lib/dates'
 import { categoryLabel, locale, t } from '../lib/locale'
 import { entriesForMonth } from '../lib/queries'
 import { summarize } from '../lib/summarize'
 import type { Summary } from '../lib/types'
+import { EntryForm } from './EntryForm'
 import { Icon } from './Icon'
 import { Ledger } from './Ledger'
+import { formatAmount, formatShare } from './format'
+import { useCachedLiveQuery } from './useCachedLiveQuery'
 
 function segments({ by_category, total }: Summary) {
   let start = 0
@@ -33,7 +33,7 @@ function Breakdown({ summary }: { summary: Summary }) {
       <div className="ring">
         <svg viewBox="0 0 200 200" aria-hidden="true">
           {segments(summary).map(({ category, start, length }) => (
-            <circle key={category} data-category={category} cx="100" cy="100" r="86" pathLength="100"
+            <circle key={category ?? '__uncategorized'} data-category={category ?? undefined} cx="100" cy="100" r="86" pathLength="100"
               fill="none" stroke="var(--series)" strokeWidth="26" transform="rotate(-90 100 100)"
               strokeDasharray={`${length} 100`} strokeDashoffset={-start} />
           ))}
@@ -43,7 +43,7 @@ function Breakdown({ summary }: { summary: Summary }) {
       </div>
       <ul>
         {by_category.map(({ category, total: amount }) => (
-          <li key={category} data-category={category}>
+          <li key={category ?? '__uncategorized'} data-category={category ?? undefined}>
             <span>{category ? categoryLabel(category) : t('Uncategorized', '未分類')}</span>
             <span className="num">{formatShare(amount / total)}</span>
             <strong className="num">NT${formatAmount(amount)}</strong>
@@ -54,8 +54,9 @@ function Breakdown({ summary }: { summary: Summary }) {
   )
 }
 
-export function Dashboard({ today, onSummary }: {
+export function Dashboard({ today, autoFocus = false, onSummary }: {
   today: string
+  autoFocus?: boolean
   onSummary: () => void
 }) {
   const month = monthOf(today)
@@ -70,14 +71,14 @@ export function Dashboard({ today, onSummary }: {
       <section className="spending-card">
         <h2>{t('Spent this month', '本月支出')}</h2>
         <p className="spent" data-long={(amount?.length ?? 0) > 7}>
-          <span>NT$</span>{amount}
+          <span>NT$</span>{amount ?? '0'}
         </p>
         <button type="button" onClick={onSummary}>
           {t('View summary', '查看統計')} <Icon name="arrow" />
         </button>
       </section>
       <div className="entry-tools">
-        <EntryForm today={today} autoFocus={false} />
+        <EntryForm today={today} autoFocus={autoFocus} />
         {summary && summary.total > 0 && <Breakdown summary={summary} />}
       </div>
       <Ledger today={today} />

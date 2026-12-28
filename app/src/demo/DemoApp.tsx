@@ -1,18 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import { useRegisterSW } from 'virtual:pwa-register/react'
+import { Dashboard } from '../components/Dashboard'
 import { DataFiles } from '../components/DataFiles'
+import { Icon } from '../components/Icon'
 import { SummaryView } from '../components/SummaryView'
 import { TabBar, type Tab } from '../components/TabBar'
 import { Wordmark } from '../components/Wordmark'
+import { useIsMobile } from '../components/useIsMobile'
 import { useToday } from '../components/useToday'
 import { openDemoSession } from '../lib/firebaseAuth'
 import { changeLanguage, t } from '../lib/locale'
 import { getSettings } from '../lib/settings'
 import { syncNow } from '../lib/sync'
 import { getInitialTheme, setThemePreference, subscribeSystemTheme } from '../lib/theme'
-import { Dashboard } from './Dashboard'
-import { Icon } from './Icon'
-import './demo.css'
 
 // The demo build uses the in-browser API and its own IndexedDB. Seed only on first use.
 async function prepareDemo() {
@@ -52,6 +52,7 @@ export default function DemoApp() {
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const opening = useRef<Promise<void> | null>(null)
   const scrollArea = useRef<HTMLDivElement>(null)
+  const isMobile = useIsMobile()
   const today = useToday()
   const { needRefresh: [needRefresh], updateServiceWorker } = useRegisterSW()
 
@@ -79,13 +80,20 @@ export default function DemoApp() {
   return (
     <>
       <header>
-        <h1>
-          <span className="sr-only">JACOB</span>
-          <Wordmark />
-          <span className="demo-label">{t('Demo', '測試版')}</span>
-        </h1>
-        <TabBar tab={tab} onSelect={select} />
+        <div className="identity">
+          <h1>
+            <span className="sr-only">JACOB</span>
+            <Wordmark />
+            <span className="demo-label">{t('Demo', '測試版')}</span>
+          </h1>
+        </div>
+        {!isMobile && <TabBar tab={tab} onSelect={select} />}
         <div className="tools">
+          {needRefresh && (
+            <button type="button" onClick={() => void updateServiceWorker(true)}>
+              {t('Update ready', '更新已準備好')}
+            </button>
+          )}
           <button type="button" onClick={changeLanguage}>
             <Icon name="globe" />{t('繁體中文', 'English')}
           </button>
@@ -101,9 +109,6 @@ export default function DemoApp() {
       </header>
       <div className="app-scroll" ref={scrollArea}>
         <main id="panel" role="tabpanel" aria-labelledby={`tab-${tab}`} aria-busy={status === 'loading'}>
-          {needRefresh && <button type="button" onClick={() => void updateServiceWorker(true)}>
-            {t('Update ready', '更新已準備好')}
-          </button>}
           {status === 'error' && <div role="alert">
             <p>{t('Could not open browser storage.', '無法開啟瀏覽器儲存空間。')}</p>
             <button type="button" onClick={() => location.reload()}>{t('Try again', '重試')}</button>
@@ -117,6 +122,7 @@ export default function DemoApp() {
           )}
         </main>
       </div>
+      {isMobile && <TabBar tab={tab} onSelect={select} />}
     </>
   )
 }

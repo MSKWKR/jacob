@@ -1,13 +1,13 @@
 import { useState } from 'react'
-import { EditSheet } from '../components/EditSheet'
-import { EntryList } from '../components/EntryList'
-import { useCachedLiveQuery } from '../components/useCachedLiveQuery'
 import { categoryLabel, t } from '../lib/locale'
 import { normalize } from '../lib/normalize'
 import { recentEntries } from '../lib/queries'
 import { getCategories } from '../lib/settings'
 import type { StoredEntry } from '../lib/types'
+import { EditSheet } from './EditSheet'
+import { EntryList } from './EntryList'
 import { Icon } from './Icon'
+import { useCachedLiveQuery } from './useCachedLiveQuery'
 
 const PAGE = 20
 

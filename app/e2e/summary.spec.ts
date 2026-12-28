@@ -15,7 +15,7 @@ test('summary totals match the server', async ({ page, server }) => {
   // The fake classifier fails on this one, so it stays uncategorized.
   await add(page, 'fail thing 12.5')
   await add(page, 'typo 999')
-  await expect(row(page, /typo 999 Shopping/)).toBeVisible()
+  await expect(row(page, /typo NT\$999 Shopping/)).toBeVisible()
   await deleteRow(page, /typo/)
   // Another month, which must not be counted.
   await page.getByLabel('Date', { exact: true }).fill('2025-01-31')
@@ -42,12 +42,12 @@ test('summary totals match the server', async ({ page, server }) => {
   await goTo(page, 'Summary')
   const panel = page.getByRole('tabpanel')
   await expect(panel.getByText('Total, 6 entries')).toBeVisible()
-  await expect(panel.getByText(amount.format(summary.total), { exact: true })).toBeVisible()
+  await expect(panel.getByText(`NT$${amount.format(summary.total)}`, { exact: true })).toBeVisible()
   await expect(panel.getByRole('listitem')).toHaveText(
     summary.by_category.map(
       (group) =>
         new RegExp(
-          `^${group.category ?? 'Uncategorized'}\\s*<?\\d+%\\s*${amount.format(group.total).replace('.', '\\.')}$`,
+          `^${group.category ?? 'Uncategorized'}\\s*${group.count} entr(?:y|ies)\\s*<?\\d+%\\s*NT\\$${amount.format(group.total).replace('.', '\\.')}$`,
         ),
     ),
   )

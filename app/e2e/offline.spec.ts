@@ -16,7 +16,7 @@ test('the app shell loads offline after pairing', async ({ page, context, server
   const document = await page.reload()
 
   expect(document!.fromServiceWorker()).toBe(true)
-  await expect(page.getByRole('textbox', { name: 'What did you buy?' })).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'New entry' })).toBeVisible()
   await goTo(page, 'Summary')
   await expect(page.getByText(/No entries in/)).toBeVisible()
   expect(fromNetwork).toEqual([])
@@ -30,10 +30,10 @@ test('adds entries offline after pairing, and keeps them', async ({ page, contex
 
   await add(page, 'chicken bento 90')
 
-  await expect(row(page, /chicken bento 90 Pending category/)).toBeVisible()
+  await expect(row(page, /chicken bento NT\$90 Pending category/)).toBeVisible()
   await expect(page.getByRole('banner').getByRole('status')).toHaveText('Not synced: server unreachable')
   await page.reload()
-  await expect(row(page, /chicken bento 90 Pending category/)).toBeVisible()
+  await expect(row(page, /chicken bento NT\$90 Pending category/)).toBeVisible()
 })
 
 test('exports JSON and imports it into a fresh phone', async ({ page, context, browser, server }, testInfo) => {
@@ -46,7 +46,7 @@ test('exports JSON and imports it into a fresh phone', async ({ page, context, b
   const dialog = await openEntry(page, /chicken bento/)
   await dialog.getByLabel('Category').selectOption('Food')
   await dialog.getByRole('button', { name: 'Save' }).click()
-  await expect(row(page, /chicken bento 90 Food/)).toBeVisible()
+  await expect(row(page, /chicken bento NT\$90 Food/)).toBeVisible()
   await deleteRow(page, /typo/)
 
   await goTo(page, 'Settings')
@@ -71,8 +71,8 @@ test('exports JSON and imports it into a fresh phone', async ({ page, context, b
   await phone.getByLabel('Import JSON').setInputFiles(file)
   await expect(phone.getByText('Imported 3 entries and 1 item mappings.')).toBeVisible()
   await goTo(phone, 'Entries')
-  await expect(row(phone, /chicken bento 90 Food/)).toBeVisible()
-  await expect(row(phone, /oolong tea 35 Pending category/)).toBeVisible()
+  await expect(row(phone, /chicken bento NT\$90 Food/)).toBeVisible()
+  await expect(row(phone, /oolong tea NT\$35 Pending category/)).toBeVisible()
   await expect(row(phone, /typo/)).toHaveCount(0)
   await fresh.close()
 })

@@ -13,10 +13,8 @@ export function CategoryIcon({ category }: { category: string }) {
 /** The category's compartment, small. An entry without a category gets an empty one. */
 export function CategoryTile({ category }: { category: string | null }) {
   if (category === null) return <span className="tile vacant" aria-hidden="true" />
-  const { fill, ink } = categoryStyle(category)
   return (
-    <span className="tile" aria-hidden="true" data-category={import.meta.env.MODE === 'demo' ? category : undefined}
-      style={import.meta.env.MODE === 'demo' ? undefined : { background: fill, color: ink }}>
+    <span className="tile" aria-hidden="true" data-category={category}>
       <CategoryIcon category={category} />
     </span>
   )

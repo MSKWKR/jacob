@@ -8,8 +8,6 @@ import { formatAmount, formatMonth, formatShare, shiftMonth } from './format'
 import { Lunchbox } from './Lunchbox'
 import { useCachedLiveQuery } from './useCachedLiveQuery'
 
-const demo = import.meta.env.MODE === 'demo'
-
 function Chevron({ path }: { path: string }) {
   return (
     <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -62,19 +60,16 @@ export function SummaryView({ today }: { today: string }) {
             <span>
               {t(`Total, ${summary.count} ${summary.count === 1 ? 'entry' : 'entries'}`, `共 ${summary.count} 筆支出`)}
             </span>
-            <span className="num">{demo && 'NT$'}{formatAmount(summary.total)}</span>
+            <span className="num">NT${formatAmount(summary.total)}</span>
           </p>
         )}
-        {(!demo || summary?.count !== 0) && <Lunchbox summary={summary} />}
+        <Lunchbox summary={summary} />
       </div>
       <div className="plate">
-        {demo && summary && (
+        {summary && (
           <h2>{t('By category', '類別支出')}</h2>
         )}
-        {demo && summary?.count === 0 && (
-          <p className="empty">{t('No entries for this month.', '這個月沒有支出。')}</p>
-        )}
-        {!demo && summary && summary.count === 0 && (
+        {summary && summary.count === 0 && (
           <p className="empty">
             {t(`No entries in ${formatMonth(displayedMonth)}. On the Entries tab, type`, `${formatMonth(displayedMonth)}沒有支出。到「記帳」輸入`)}{' '}
             <strong>{t('chicken bento 90', '雞腿便當 90')}</strong> {t('to add one.', '即可新增。')}
@@ -87,12 +82,12 @@ export function SummaryView({ today }: { today: string }) {
                 <CategoryTile category={group.category} />
                 <span className="item">
                   {group.category === null ? t('Uncategorized', '未分類') : categoryLabel(group.category)}
-                  {demo && <span className="meta">
+                  <span className="meta">
                     {t(`${group.count} ${group.count === 1 ? 'entry' : 'entries'}`, `${group.count} 筆支出`)}
-                  </span>}
+                  </span>
                 </span>
                 <span className="share num">{formatShare(group.total / summary.total)}</span>
-                <span className="num">{demo && 'NT$'}{formatAmount(group.total)}</span>
+                <span className="num">NT${formatAmount(group.total)}</span>
               </li>
             ))}
           </ul>

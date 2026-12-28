@@ -1,4 +1,4 @@
-import { Icon } from '../demo/Icon'
+import { Icon } from './Icon'
 import { t } from '../lib/locale'
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { flushSync } from 'react-dom'
@@ -197,12 +197,12 @@ export function EntryForm({ today, autoFocus }: { today: string; autoFocus: bool
     <>
       <form ref={form} className="lid entry-form" onSubmit={submit} noValidate>
       <label htmlFor="entry-text" className="hero-label">
-        {demo ? t('New entry', '新增支出') : t('What did you buy?', '買了什麼？')}
+        {t('New entry', '新增支出')}
       </label>
       <div ref={box} className="entry-box">
         <input
           id="entry-text"
-          placeholder={demo ? t('e.g. Chicken bento 120', '例如：雞腿便當 120') : undefined}
+          placeholder={t('e.g. Chicken bento 120', '例如：雞腿便當 120')}
           ref={input}
           type="text"
           value={text}
@@ -223,14 +223,14 @@ export function EntryForm({ today, autoFocus }: { today: string; autoFocus: bool
           // Keeps the keyboard open when tapping Add.
           onMouseDown={(e) => e.preventDefault()}
         >
-          {demo ? <><Icon name="plus" />{t('Add entry', '新增')}</> : t('Add', '新增')}
+          <Icon name="plus" />{t('Add entry', '新增')}
         </button>
         <PaymentChips value={payment} onChange={setPicked} />
         {/* The native field lies invisibly on top, so a tap still opens the phone's date picker. */}
         <div className="date-field">
-          {demo && <Icon name="calendar" />}
+          <Icon name="calendar" />
           <span aria-hidden="true">{formatDay(date, today)}</span>
-          {demo && <Icon name="down" />}
+          <Icon name="down" />
           <input
             type="date"
             aria-label={t('Date', '日期')}
@@ -251,14 +251,12 @@ export function EntryForm({ today, autoFocus }: { today: string; autoFocus: bool
           t('End with a price, like bento 90.', '請在最後輸入金額，例如「便當 90」。')
         ) : added && !missing ? (
           added
-        ) : (
-          demo && !missing ? null : t('Enter an item and price, like bento 90.', '輸入品項和金額，例如「便當 90」。')
-        )}
+        ) : null}
       </p>
       <VoiceInput
         leading={
-          <button type="button" title={demo ? t('Photo', '拍照') : undefined} onClick={() => camera.current?.click()}>
-            {demo ? <><Icon name="camera" /><span className="sr-only">{t('Photo', '拍照')}</span></> : t('Photo', '拍照')}
+          <button type="button" title={t('Photo', '拍照')} onClick={() => camera.current?.click()}>
+            <Icon name="camera" /><span className="sr-only">{t('Photo', '拍照')}</span>
           </button>
         }
         onDraft={(value) => {

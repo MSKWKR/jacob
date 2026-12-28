@@ -92,12 +92,12 @@ test('voice fills an editable draft with a spoken price', async ({ page, server 
   await expect(page.getByRole('button', { name: 'Photo', exact: true })).toBeVisible()
   await expect(page.getByText('Your browser may send audio to its speech recognition service.')).toHaveCount(0)
   await page.getByRole('button', { name: 'Voice', exact: true }).click()
-  const draft = page.getByRole('textbox', { name: 'What did you buy?' })
+  const draft = page.getByRole('textbox', { name: 'New entry' })
   await expect(draft).toHaveValue('雞腿便當 90')
   await expect(row(page, /雞腿便當/)).toHaveCount(0)
   await draft.fill('雞腿便當 95')
-  await page.getByRole('button', { name: 'Add', exact: true }).click()
-  await expect(row(page, /雞腿便當 95/)).toBeVisible()
+  await page.getByRole('button', { name: 'Add entry', exact: true }).click()
+  await expect(row(page, /雞腿便當 NT\$95/)).toBeVisible()
 })
 
 test('photo identifies an item, lets the user enter the amount, and Jev categorizes it without saving the photo', async ({
@@ -132,7 +132,7 @@ test('photo identifies an item, lets the user enter the amount, and Jev categori
   await dialog.getByRole('button', { name: 'Add', exact: true }).click()
   await expect(dialog).toBeHidden()
 
-  await expect(row(page, /Chicken Bento 90 Food/)).toBeVisible()
+  await expect(row(page, /Chicken Bento NT\$90 Food/)).toBeVisible()
   expect(await server.entries('item', 'amount', 'category')).toEqual([
     { item: 'Chicken Bento', amount: 90, category: 'Food' },
   ])
@@ -143,26 +143,26 @@ test('toggles light and dark mode and remembers the choice', async ({ page }) =>
   await openApp(page)
 
   const background = () => page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)
-  await expect.poll(background).toBe('rgb(255, 255, 255)')
+  await expect.poll(background).toBe('rgb(248, 248, 244)')
 
   await page.getByRole('button', { name: 'Switch to dark mode', exact: true }).click()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
-  await expect.poll(background).toBe('rgb(12, 36, 29)')
-  await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute('content', '#1B4A3E')
+  await expect.poll(background).toBe('rgb(16, 26, 24)')
+  await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute('content', '#1A2925')
 
   await page.reload()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
-  await expect.poll(background).toBe('rgb(12, 36, 29)')
+  await expect.poll(background).toBe('rgb(16, 26, 24)')
 
   await page.emulateMedia({ colorScheme: 'dark' })
   await page.getByRole('button', { name: 'Switch to light mode', exact: true }).click()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
-  await expect.poll(background).toBe('rgb(255, 255, 255)')
-  await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute('content', '#FFC42E')
+  await expect.poll(background).toBe('rgb(248, 248, 244)')
+  await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute('content', '#FFFFFF')
 
   await page.reload()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
-  await expect.poll(background).toBe('rgb(255, 255, 255)')
+  await expect.poll(background).toBe('rgb(248, 248, 244)')
 })
 
 test('imports a third-party CSV with category/payment mapping and skips duplicates on re-import', async ({
@@ -196,8 +196,8 @@ test('imports a third-party CSV with category/payment mapping and skips duplicat
   await expect(page.getByText('Imported 2 entries (1 skipped).')).toBeVisible()
 
   await goTo(page, 'Entries')
-  await expect(row(page, /豆漿油條 65 Food Cash/)).toBeVisible()
-  await expect(row(page, /文具套組 240 Education Card/)).toBeVisible()
+  await expect(row(page, /豆漿油條 NT\$65 Food Cash/)).toBeVisible()
+  await expect(row(page, /文具套組 NT\$240 Education Card/)).toBeVisible()
 
   // Re-importing the same CSV recognizes duplicates and prevents double import.
   await goTo(page, 'Settings')
@@ -238,7 +238,7 @@ test('tab bar stays pinned at the bottom of the layout without jumping on scroll
   const initialBottom = await tabs.evaluate((el) => el.getBoundingClientRect().bottom)
   expect(initialBottom).toBe(844)
 
-  await page.getByRole('textbox', { name: 'What did you buy?' }).focus()
+  await page.getByRole('textbox', { name: 'New entry' }).focus()
   await scrollArea.evaluate((el) => { el.scrollTop = el.scrollHeight })
   expect(await tabs.evaluate((el) => el.getBoundingClientRect().bottom)).toBe(844)
   await expect(tabs).toBeVisible()
@@ -252,7 +252,7 @@ test('edit sheet ignores stale keyboard height on open and tracks it when editin
   await connect(page, server)
   await add(page, 'Tea 90')
 
-  await page.getByRole('textbox', { name: 'What did you buy?' }).focus()
+  await page.getByRole('textbox', { name: 'New entry' }).focus()
   await page.setViewportSize({ width: 390, height: 460 })
 
   const dialog = await openEntry(page, /Tea/)
