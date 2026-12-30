@@ -1,8 +1,8 @@
 import { monthOf } from '../lib/dates'
 import { categoryLabel, locale, t } from '../lib/locale'
-import { entriesForMonth } from '../lib/queries'
-import { summarize } from '../lib/summarize'
+import { summaryForMonth } from '../lib/queries'
 import type { Summary } from '../lib/types'
+import { categoryStyle } from './categoryStyle'
 import { EntryForm } from './EntryForm'
 import { Icon } from './Icon'
 import { Ledger } from './Ledger'
@@ -33,7 +33,11 @@ function Breakdown({ summary }: { summary: Summary }) {
       <div className="ring">
         <svg viewBox="0 0 200 200" aria-hidden="true">
           {segments(summary).map(({ category, start, length }) => (
-            <circle key={category ?? '__uncategorized'} data-category={category ?? undefined} cx="100" cy="100" r="86" pathLength="100"
+            <circle
+              key={category ?? ''}
+              data-category={category ?? undefined}
+              style={categoryStyle(category)?.colors}
+              cx="100" cy="100" r="86" pathLength="100"
               fill="none" stroke="var(--series)" strokeWidth="26" transform="rotate(-90 100 100)"
               strokeDasharray={`${length} 100`} strokeDashoffset={-start} />
           ))}
@@ -43,7 +47,7 @@ function Breakdown({ summary }: { summary: Summary }) {
       </div>
       <ul>
         {by_category.map(({ category, total: amount }) => (
-          <li key={category ?? '__uncategorized'} data-category={category ?? undefined}>
+          <li key={category ?? ''} data-category={category ?? undefined} style={categoryStyle(category)?.colors}>
             <span>{category ? categoryLabel(category) : t('Uncategorized', '未分類')}</span>
             <span className="num">{formatShare(amount / total)}</span>
             <strong className="num">NT${formatAmount(amount)}</strong>
@@ -62,7 +66,7 @@ export function Dashboard({ today, autoFocus = false, onSummary }: {
   const month = monthOf(today)
   const summary = useCachedLiveQuery(
     `summary:${month}`,
-    async () => summarize(await entriesForMonth(month), month),
+    () => summaryForMonth(month),
     [month],
   )
   const amount = summary && formatAmount(summary.total)

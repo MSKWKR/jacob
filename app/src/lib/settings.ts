@@ -12,6 +12,10 @@ export interface Settings {
   lastPaymentMethod: PaymentMethod | null
 }
 
+export function isSignedIn(settings: Settings | undefined): boolean {
+  return Boolean(settings?.ledger && settings.emailVerified && (settings.token || settings.refreshToken))
+}
+
 export async function getSettings(): Promise<Settings> {
   return db.transaction('r', db.meta, async () => ({
     token: (await getMeta<string>('token')) ?? '',

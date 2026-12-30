@@ -21,7 +21,7 @@ app never needs to know it.
 The app is a lunchbox: a yellow lid holding each tab's main action, and compartments that share a thin wall. The
 Summary box (`Lunchbox.tsx`, `lib/treemap.ts`) sizes each category by its share of the month; the list below it has
 the exact figures. Colours, light and dark, are variables at the top of `styles.css`. Category colours and icons are
-in `categoryStyle.ts`: related categories share a hue, so an icon or a name always goes with the colour. The font
+in `categoryStyle.ts`. An icon or a name always goes with the colour. The font
 (Gabarito) ships with the app and works offline; Chinese uses the phone's own font.
 
 ## Server (`server/`)
@@ -47,11 +47,12 @@ also require the matching `X-Jacob-Ledger` header. See [security and AI controls
 3. The server checks its mappings, then screens the item. Filtered items get `needs_review` with
    no category and no upstream call. The person can set a category from the entry editor.
 4. Otherwise the server asks Jev once. A valid answer gets `ok` and is remembered regardless of
-   confidence. The legacy `JACOB_CONFIDENCE_THRESHOLD` setting has no effect. Failure or no key
-   leaves the entry `pending` for a later sync.
+   confidence. The server still validates the legacy `JACOB_CONFIDENCE_THRESHOLD` setting at startup.
+   It has no effect on classification. Failure or no key leaves the entry `pending` for a later sync.
 5. When you confirm or change a category, that choice is remembered and beats the model.
 
-A mapping whose category is no longer configured is ignored.
+A mapping whose category is no longer configured is ignored. Monthly summaries count these expenses as
+uncategorized and retain the original category on each stored row.
 
 ## Configuration
 

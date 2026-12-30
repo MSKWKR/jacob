@@ -1,5 +1,15 @@
 [
   {
+    "name": "retired categories join uncategorized entries without dropping their amounts",
+    "month": "2026-06",
+    "entries": [
+      {"id": "00000000-0000-4002-0000-00000000000b", "item": "mystery thing", "amount": 40, "category": "Retired", "confidence": null, "status": "ok", "source": "user", "payment_method": "cash", "occurred_on": "2026-06-02", "created_at": "2026-06-02T04:00:00.000Z", "updated_at": "2026-06-02T04:00:00.000Z", "deleted": 0, "dedupe_key": null},
+      {"id": "00000000-0000-4002-0000-00000000000c", "item": "another unknown", "amount": 10, "category": null, "confidence": null, "status": "pending", "source": "user", "payment_method": "cash", "occurred_on": "2026-06-03", "created_at": "2026-06-03T04:00:00.000Z", "updated_at": "2026-06-03T04:00:00.000Z", "deleted": 0, "dedupe_key": null},
+      {"id": "00000000-0000-4002-0000-00000000000d", "item": "vitamins", "amount": 50, "category": "Food", "confidence": null, "status": "ok", "source": "jev", "payment_method": "cash", "occurred_on": "2026-06-04", "created_at": "2026-06-04T04:00:00.000Z", "updated_at": "2026-06-04T04:00:00.000Z", "deleted": 0, "dedupe_key": null}
+    ],
+    "expected": {"month": "2026-06", "total": 100, "count": 3, "by_category": [{"category": "Food", "total": 50, "count": 1}, {"category": null, "total": 50, "count": 2}]}
+  },
+  {
     "name": "first and last day of month included, adjacent months excluded",
     "month": "2026-03",
     "entries": [

@@ -1,12 +1,13 @@
 import { ApiError, postJson, type ApiErrorKind } from './api'
 import { bumpIso, nowIso } from './dates'
 import { db, getMeta, setMeta } from './db'
-import { getValidIdToken } from './firebaseAuth'
+import { withIdToken } from './firebaseAuth'
+import { t } from './locale'
 import { entryBeats, mappingBeats, pickEntry, pickMapping } from './merge'
 import { normalize } from './normalize'
 import { getSessionEpoch, onSessionReset } from './sessionEpoch'
-import { getSettings, type Settings } from './settings'
-import type { Entry, ItemMapping, Source, StoredEntry, StoredMapping } from './types'
+import { getSettings, isSignedIn, type Settings } from './settings'
+import type { Source, StoredEntry, StoredMapping, SyncResponse } from './types'
 import { isMapping, isRecord, isTimestamp, isValidCategory, SOURCES } from './validate'
 
 const BATCH = 500
@@ -46,15 +47,6 @@ interface Rows {
   mappings: StoredMapping[]
 }
 
-interface SyncResponse {
-  cursor: number
-  server_id: string
-  full_resync: boolean
-  has_more?: boolean
-  changes: { entries: Entry[]; item_mappings: ItemMapping[] }
-  categories: string[]
-}
-
 function isRows(value: unknown, key: 'id' | 'item'): boolean {
   return (
     Array.isArray(value) &&
@@ -77,9 +69,10 @@ function parseResponse(body: unknown): SyncResponse {
     Array.isArray(body.categories) &&
     body.categories.every((name) => typeof name === 'string')
   ) {
-    return body as unknown as SyncResponse
+    // Older servers sent a single page without has_more.
+    return { ...body, has_more: body.has_more ?? false } as unknown as SyncResponse
   }
-  throw new ApiError('server', 'The server sent an unexpected answer.')
+  throw new ApiError('server', t('The server sent an unexpected answer.', '伺服器回應格式有誤。'))
 }
 
 async function dirtyRows(): Promise<Rows> {
@@ -153,16 +146,9 @@ async function postAuthenticated(
   timeoutMs: number,
   signal: AbortSignal,
 ): Promise<unknown> {
-  const token = settings.refreshToken ? await getValidIdToken() : settings.token
-  try {
-    return await postJson({ token, ledger: settings.ledger }, path, body, timeoutMs, signal)
-  } catch (error) {
-    if (error instanceof ApiError && error.kind === 'unauthorized' && settings.refreshToken) {
-      const refreshed = await getValidIdToken(true)
-      return await postJson({ token: refreshed, ledger: settings.ledger }, path, body, timeoutMs, signal)
-    }
-    throw error
-  }
+  return withIdToken(settings, signal, (token) =>
+    postJson({ token, ledger: settings.ledger }, path, body, timeoutMs, signal),
+  )
 }
 
 /** Pushes all dirty rows and pulls server changes. Always makes at least one request. */
@@ -193,7 +179,7 @@ async function exchange(
       await postAuthenticated(settings, '/api/v1/sync', body, SYNC_TIMEOUT, signal),
     )
     if (response.has_more && !response.full_resync && response.cursor <= (body.since ?? 0)) {
-      throw new ApiError('server', 'The server returned a sync page without advancing its cursor.')
+      throw new ApiError('server', t('The server returned a sync page without advancing its cursor.', '伺服器未更新同步游標，請稍後再試。'))
     }
     if (!(await apply(response, sent, resynced && response.full_resync, epoch, ledger))) {
       return false
@@ -331,11 +317,11 @@ async function runOnce(): Promise<void> {
   try {
     const settings = await getSettings()
     if (epoch !== getSessionEpoch()) return
-    if (!settings.ledger || !settings.emailVerified || (!settings.token && !settings.refreshToken)) {
+    if (!isSignedIn(settings)) {
       setState({
         status: 'error',
         error: 'not_configured',
-        message: 'Sign in to sync.',
+        message: t('Sign in to sync.', '請登入以同步資料。'),
       })
       return
     }
@@ -349,7 +335,7 @@ async function runOnce(): Promise<void> {
     setState(
       error instanceof ApiError
         ? { status: 'error', error: error.kind, message: error.message }
-        : { status: 'error', error: 'server', message: 'Sync failed.' },
+        : { status: 'error', error: 'server', message: t('Sync failed.', '同步失敗。') },
     )
   } finally {
     if (activeController === controller) activeController = null

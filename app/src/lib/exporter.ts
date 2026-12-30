@@ -1,6 +1,8 @@
 import { localToday, nowIso } from './dates'
 import { db } from './db'
+import { t } from './locale'
 import { entryBeats, mappingBeats, pickEntry, pickMapping } from './merge'
+import { UserError } from './userError'
 import type { Entry, ItemMapping } from './types'
 import { isEntry, isExpenseDate, isMapping, isRecord } from './validate'
 
@@ -78,22 +80,22 @@ function parseExport(text: string): { entries: Entry[]; item_mappings: ItemMappi
   try {
     data = JSON.parse(text)
   } catch {
-    throw new Error('This file is not JSON.')
+    throw new UserError(t('This file is not JSON.', '這個檔案不是 JSON 格式。'))
   }
   if (!isRecord(data) || data.app !== 'jacob' || data.version !== 1) {
-    throw new Error('This is not a JACOB export.')
+    throw new UserError(t('This is not a JACOB export.', '這不是 JACOB 匯出的檔案。'))
   }
   const { entries, item_mappings } = data
   if (!Array.isArray(entries) || !Array.isArray(item_mappings)) {
-    throw new Error('The export is missing its rows.')
+    throw new UserError(t('The export is missing its rows.', '匯出檔案缺少資料列。'))
   }
   const latest = new Date(Date.now() + 5 * 60_000).toISOString()
   const badEntry = entries.findIndex((row) =>
     !isEntry(row) || row.updated_at > latest || row.created_at > latest || !isExpenseDate(row.occurred_on),
   )
-  if (badEntry >= 0) throw new Error(`Entry ${badEntry + 1} in the file is invalid.`)
+  if (badEntry >= 0) throw new UserError(t(`Entry ${badEntry + 1} in the file is invalid.`, `檔案中第 ${badEntry + 1} 筆支出無效。`))
   const badMapping = item_mappings.findIndex((row) => !isMapping(row) || row.updated_at > latest)
-  if (badMapping >= 0) throw new Error(`Item mapping ${badMapping + 1} in the file is invalid.`)
+  if (badMapping >= 0) throw new UserError(t(`Item mapping ${badMapping + 1} in the file is invalid.`, `檔案中第 ${badMapping + 1} 條分類記錄無效。`))
   return { entries: entries as Entry[], item_mappings: item_mappings as ItemMapping[] }
 }
 
@@ -103,7 +105,7 @@ function parseExport(text: string): { entries: Entry[]; item_mappings: ItemMappi
  */
 export async function importJson(file: Blob): Promise<{ entries: number; mappings: number }> {
   if (file.size > MAX_JSON_BYTES) {
-    throw new Error('This JSON file is too large (over 20 MB).')
+    throw new UserError(t('This JSON file is too large (over 20 MB).', '這個 JSON 檔案太大（超過 20 MB）。'))
   }
   const data = parseExport(await file.text())
   return db.transaction('rw', db.entries, db.item_mappings, async () => {

@@ -2,6 +2,8 @@ import { ApiError, getJson, postJson } from './api'
 import { db, getMeta, setMeta } from './db'
 import { t } from './locale'
 import { bumpSessionEpoch, getSessionEpoch } from './sessionEpoch'
+import type { Settings } from './settings'
+import { UserError } from './userError'
 import { isRecord } from './validate'
 
 const IDENTITY_BASE = 'https://identitytoolkit.googleapis.com/v1'
@@ -93,19 +95,14 @@ async function callFirebaseJson(url: string, payload: unknown): Promise<Record<s
       ) {
         throw new ApiError('unauthorized', t('Session expired. Please sign in again.', '登入狀態已過期，請重新登入。'))
       }
-      throw new Error(mapFirebaseError(code))
+      throw new ApiError('server', mapFirebaseError(code))
     }
     if (!isRecord(data)) {
       throw new ApiError('server', t('Firebase sent an unreadable answer.', '無法讀取 Firebase 回應。'))
     }
     return data
   } catch (error) {
-    if (error instanceof ApiError || error instanceof Error) {
-      if (error.name === 'AbortError' || error instanceof TypeError) {
-        throw new ApiError('unreachable', t('Could not reach Firebase Authentication.', '無法連上 Firebase 驗證服務。'))
-      }
-      throw error
-    }
+    if (error instanceof ApiError) throw error
     throw new ApiError('unreachable', t('Could not reach Firebase Authentication.', '無法連上 Firebase 驗證服務。'))
   } finally {
     clearTimeout(timer)
@@ -175,8 +172,8 @@ function expiresAtFromSeconds(expiresIn: unknown): number {
 
 export async function signUp(email: string, password: string): Promise<void> {
   const cleanEmail = email.trim()
-  if (!cleanEmail) throw new Error(t('Enter your email address.', '請輸入電子郵件地址。'))
-  if (password.length < 6) throw new Error(t('Password must be at least 6 characters.', '密碼至少需要 6 個字元。'))
+  if (!cleanEmail) throw new UserError(t('Enter your email address.', '請輸入電子郵件地址。'))
+  if (password.length < 6) throw new UserError(t('Password must be at least 6 characters.', '密碼至少需要 6 個字元。'))
 
   const config = await fetchAuthConfig()
   const data = await callFirebaseJson(
@@ -201,8 +198,8 @@ export async function signUp(email: string, password: string): Promise<void> {
 
 export async function signIn(email: string, password: string): Promise<{ emailVerified: boolean }> {
   const cleanEmail = email.trim()
-  if (!cleanEmail) throw new Error(t('Enter your email address.', '請輸入電子郵件地址。'))
-  if (!password) throw new Error(t('Enter your password.', '請輸入密碼。'))
+  if (!cleanEmail) throw new UserError(t('Enter your email address.', '請輸入電子郵件地址。'))
+  if (!password) throw new UserError(t('Enter your password.', '請輸入密碼。'))
 
   const config = await fetchAuthConfig()
   const data = await callFirebaseJson(
@@ -278,6 +275,23 @@ export async function getValidIdToken(forceRefresh = false): Promise<string> {
   return nextIdToken
 }
 
+/** Retry an authenticated ledger request once if the server rejects a stale token. */
+export async function withIdToken(
+  settings: Settings,
+  signal: AbortSignal | undefined,
+  request: (token: string) => Promise<unknown>,
+): Promise<unknown> {
+  const token = settings.refreshToken ? await getValidIdToken() : settings.token
+  try {
+    return await request(token)
+  } catch (error) {
+    if (signal?.aborted || !settings.refreshToken || !(error instanceof ApiError) || error.kind !== 'unauthorized') {
+      throw error
+    }
+    return request(await getValidIdToken(true))
+  }
+}
+
 export async function resendVerificationEmail(): Promise<void> {
   const config = await fetchAuthConfig()
   const idToken = await getValidIdToken()
@@ -308,7 +322,7 @@ export async function checkEmailVerified(): Promise<boolean> {
 
 export async function sendPasswordReset(email: string): Promise<void> {
   const cleanEmail = email.trim()
-  if (!cleanEmail) throw new Error(t('Enter your email address.', '請輸入電子郵件地址。'))
+  if (!cleanEmail) throw new UserError(t('Enter your email address.', '請輸入電子郵件地址。'))
   const config = await fetchAuthConfig()
   await callFirebaseJson(
     `${IDENTITY_BASE}/accounts:sendOobCode?key=${encodeURIComponent(config.apiKey)}`,

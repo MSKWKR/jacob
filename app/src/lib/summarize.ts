@@ -24,16 +24,18 @@ function compareTotals(a: CategoryTotal, b: CategoryTotal): number {
   return compareCodePoints(a.category, b.category)
 }
 
-export function summarize(entries: readonly Entry[], month: string): Summary {
+export function summarize(entries: readonly Entry[], month: string, categories: readonly string[]): Summary {
+  const active = new Set(categories)
   const groups = new Map<string | null, CategoryTotal>()
   let total = 0
   let count = 0
   for (const entry of entries) {
     if (entry.deleted || monthOf(entry.occurred_on) !== month) continue
-    const group = groups.get(entry.category) ?? { category: entry.category, total: 0, count: 0 }
+    const category = entry.category !== null && active.has(entry.category) ? entry.category : null
+    const group = groups.get(category) ?? { category, total: 0, count: 0 }
     group.total += entry.amount
     group.count += 1
-    groups.set(entry.category, group)
+    groups.set(category, group)
     total += entry.amount
     count += 1
   }

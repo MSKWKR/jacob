@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { setMeta } from './db'
 import { identifyPhoto } from './photo'
 import { resetDb, setTestDevice } from './testing'
 
@@ -40,6 +41,32 @@ describe('identifyPhoto', () => {
 
     expect(await identifyPhoto(jpeg)).toEqual({ status: 'named', name: '林鳳營鮮奶' })
     expect(mockFetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('refreshes once after a 401 and retries the same photo and ledger', async () => {
+    await setMeta('refresh_token', 'refresh')
+    await setMeta('token_expires_at', Date.now() + 3_600_000)
+    const requests: RequestInit[] = []
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      if (url === '/api/v1/auth-config') {
+        return Response.json({ apiKey: 'test', authDomain: 'test.example', projectId: 'test' })
+      }
+      if (url.startsWith('https://securetoken.googleapis.com/')) {
+        return Response.json({ id_token: 'fresh' })
+      }
+      requests.push(init)
+      return requests.length === 1
+        ? new Response(null, { status: 401 })
+        : Response.json({ status: 'named', name: 'Tea' })
+    })
+
+    expect(await identifyPhoto(jpeg)).toEqual({ status: 'named', name: 'Tea' })
+    expect(requests.map((r) => new Headers(r.headers).get('Authorization')))
+      .toEqual(['Bearer test-token', 'Bearer fresh'])
+    for (const request of requests) {
+      expect(request.body).toBe(jpeg)
+      expect(new Headers(request.headers).get('X-Jacob-Ledger')).toBe('personal')
+    }
   })
 
   it('maps unsure, server failure, and network offline states', async () => {

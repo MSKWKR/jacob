@@ -1,7 +1,7 @@
 // Test support only (imported by *.test.ts): an in-memory server that follows the sync contract.
 import { db, setMeta } from './db'
 import { entryBeats, mappingBeats } from './merge'
-import type { Entry, ItemMapping } from './types'
+import type { Entry, ItemMapping, SyncResponse } from './types'
 
 export async function resetDb(): Promise<void> {
   await db.delete()
@@ -73,7 +73,7 @@ export class FakeServer {
     return override instanceof Response ? override : Response.json(answer)
   }
 
-  private sync({ since, server_id, changes }: SyncBody) {
+  private sync({ since, server_id, changes }: SyncBody): SyncResponse {
     const foreign = (server_id !== null && server_id !== this.serverId) || (since ?? 0) > this.rev
     const from = foreign ? 0 : (since ?? 0)
     const lostEntries: string[] = []
@@ -94,6 +94,7 @@ export class FakeServer {
       cursor: this.rev,
       server_id: this.serverId,
       full_resync: foreign,
+      has_more: false,
       changes: {
         entries: changed(this.entries, lostEntries),
         item_mappings: changed(this.mappings, lostMappings),

@@ -1,3 +1,5 @@
+import type { Ref } from 'react'
+
 const paths = {
   globe: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM2 12h20M12 2c5.5 5.5 5.5 14.5 0 20-5.5-5.5-5.5-14.5 0-20Z',
   moon: 'M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10Z',
@@ -19,6 +21,6 @@ const paths = {
   arrow: 'M4 12h16m-6-6 6 6-6 6',
 }
 
-export function Icon({ name }: { name: keyof typeof paths }) {
-  return <svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d={paths[name]} /></svg>
+export function Icon({ name, ref }: { name: keyof typeof paths; ref?: Ref<SVGSVGElement> }) {
+  return <svg ref={ref} className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d={paths[name]} /></svg>
 }

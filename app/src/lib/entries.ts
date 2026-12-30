@@ -1,7 +1,9 @@
 import { bumpIso, localToday, nowIso } from './dates'
 import { db } from './db'
+import { t } from './locale'
 import { normalize } from './normalize'
 import { getCategories } from './settings'
+import { UserError } from './userError'
 import type { Entry, PaymentMethod, StoredEntry } from './types'
 import {
   isValidAmount,
@@ -44,21 +46,21 @@ type Fields = Pick<Entry, 'item' | 'amount' | 'payment_method' | 'occurred_on'>
 
 function check(entry: Fields, category?: string): void {
   if (!isValidItem(entry.item)) {
-    throw new ValidationError('item', `Enter an item of at most ${MAX_ITEM} characters.`)
+    throw new ValidationError('item', t(`Enter an item of at most ${MAX_ITEM} characters.`, `請輸入有效的品項名稱（最多 ${MAX_ITEM} 個字元）。`))
   }
   if (!isValidAmount(entry.amount)) {
-    throw new ValidationError('amount', 'Enter an amount above 0 and below 1,000,000,000.')
+    throw new ValidationError('amount', t('Enter an amount above 0 and below 1,000,000,000.', '請輸入大於 0 且小於 10 億的金額。'))
   }
   if (!isExpenseDate(entry.occurred_on)) {
-    throw new ValidationError('occurred_on', 'Enter a valid date.')
+    throw new ValidationError('occurred_on', t('Enter a valid date.', '請輸入有效日期。'))
   }
   if (!PAYMENTS.includes(entry.payment_method)) {
-    throw new ValidationError('payment_method', 'Choose Cash, Card or COD.')
+    throw new ValidationError('payment_method', t('Choose Cash, Card or COD.', '請選擇現金、刷卡或貨到付款。'))
   }
   if (category !== undefined && !isValidCategory(category)) {
     throw new ValidationError(
       'category',
-      `Choose a category of at most ${MAX_CATEGORY} characters.`,
+      t(`Choose a category of at most ${MAX_CATEGORY} characters.`, `請選擇有效的類別（最多 ${MAX_CATEGORY} 個字元）。`),
     )
   }
 }
@@ -74,7 +76,7 @@ async function lookup(item: string): Promise<Classification> {
 
 async function live(id: string): Promise<StoredEntry> {
   const entry = await db.entries.get(id)
-  if (!entry || entry.deleted) throw new Error('This entry no longer exists.')
+  if (!entry || entry.deleted) throw new UserError(t('This entry no longer exists.', '這筆支出已不存在。'))
   return entry
 }
 

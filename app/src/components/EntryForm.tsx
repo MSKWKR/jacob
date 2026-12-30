@@ -1,6 +1,6 @@
 import { Icon } from './Icon'
 import { t } from '../lib/locale'
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { localToday } from '../lib/dates'
 import { addEntry } from '../lib/entries'
@@ -11,6 +11,7 @@ import { getSettings, saveSettings } from '../lib/settings'
 import { requestSync } from '../lib/sync'
 import type { PaymentMethod } from '../lib/types'
 import { toFormError, type FormError } from './errors'
+import { keepImeEnter } from './keepImeEnter'
 import { FieldError } from './FieldError'
 import { formatAmount, formatDay } from './format'
 import { PaymentChips } from './PaymentChips'
@@ -60,6 +61,7 @@ export function EntryForm({ today, autoFocus }: { today: string; autoFocus: bool
 
   useEffect(
     () => () => {
+      photoTurn.current++
       photoAbort.current?.abort()
       if (previewRef.current) {
         URL.revokeObjectURL(previewRef.current)
@@ -129,13 +131,6 @@ export function EntryForm({ today, autoFocus }: { today: string; autoFocus: bool
     setAdded('')
   }
 
-  function keepImeEnter(event: KeyboardEvent<HTMLInputElement>) {
-    // Enter that only accepts an input method composition must not submit the form.
-    if (event.key === 'Enter' && (event.nativeEvent.isComposing || event.keyCode === 229)) {
-      event.preventDefault()
-    }
-  }
-
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (busy.current) return
@@ -154,7 +149,7 @@ export function EntryForm({ today, autoFocus }: { today: string; autoFocus: bool
               { x: -3, duration: 0.055 },
               { x: 0, duration: 0.06 },
             ],
-            ease: 'power2.out',
+            ease: MOTION.easeOut,
             clearProps: 'x',
           },
         )
@@ -195,7 +190,7 @@ export function EntryForm({ today, autoFocus }: { today: string; autoFocus: bool
 
   return (
     <>
-      <form ref={form} className="lid entry-form" onSubmit={submit} noValidate>
+      <form ref={form} className="lid entry-form" onKeyDown={keepImeEnter} onSubmit={submit} noValidate>
       <label htmlFor="entry-text" className="hero-label">
         {t('New entry', '新增支出')}
       </label>
@@ -207,7 +202,6 @@ export function EntryForm({ today, autoFocus }: { today: string; autoFocus: bool
           type="text"
           value={text}
           onChange={(e) => fillDraft(e.target.value)}
-          onKeyDown={keepImeEnter}
           autoFocus={autoFocus}
           enterKeyHint="done"
           autoCapitalize="off"

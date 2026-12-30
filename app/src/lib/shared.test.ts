@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import categories from '../../../config/categories.json'
 import normalizeCases from '../../../shared/normalize_cases.json'
 import summaryCases from '../../../shared/summary_cases.json'
 import { normalize } from './normalize'
@@ -13,7 +14,7 @@ describe('shared normalize cases', () => {
 
 describe('shared summary cases', () => {
   it.each(summaryCases)('$name', ({ entries, month, expected }) => {
-    expect(summarize(entries as Entry[], month)).toEqual(expected)
+    expect(summarize(entries as Entry[], month, categories.map((c) => c.name))).toEqual(expected)
   })
 })
 
@@ -40,7 +41,7 @@ describe('server parity', () => {
     const rows = ['\u{20000}', '\uff21', 'b', 'B'].map(
       (category) => ({ category, amount: 1, occurred_on: '2026-01-01', deleted: 0 }) as Entry,
     )
-    const order = summarize(rows, '2026-01').by_category.map((c) => c.category)
+    const order = summarize(rows, '2026-01', rows.map((r) => r.category!)).by_category.map((c) => c.category)
     expect(order).toEqual(['B', 'b', '\uff21', '\u{20000}'])
   })
 })

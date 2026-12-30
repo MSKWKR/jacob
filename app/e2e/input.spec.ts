@@ -1,6 +1,72 @@
+import type { Locator } from '@playwright/test'
 import { writeFile } from 'node:fs/promises'
 import { expect, test } from './fixtures'
 import { add, connect, goTo, openApp, openEntry, row } from './phone'
+
+async function checkImeEnter(field: Locator) {
+  const prevented = await field.evaluate((input) =>
+    [{ isComposing: true }, { keyCode: 229 }, {}].map((init) =>
+      !input.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'Enter', bubbles: true, cancelable: true, ...init,
+      })),
+    ),
+  )
+  expect(prevented).toEqual([true, true, false])
+}
+
+test('composition Enter does not submit auth or expense fields', async ({ page, server }) => {
+  await openApp(page)
+  await checkImeEnter(page.getByLabel('Email', { exact: true }))
+  await connect(page, server)
+  await checkImeEnter(page.getByRole('textbox', { name: 'New entry' }))
+  await add(page, 'Tea 45')
+  const dialog = await openEntry(page, /Tea/)
+  const amount = dialog.getByLabel('Amount', { exact: true })
+  await amount.fill('９０')
+  await checkImeEnter(amount)
+  await amount.press('Enter')
+  await expect(dialog).toBeHidden()
+  await expect(row(page, /Tea NT\$90/)).toBeVisible()
+})
+
+test('unmounting during photo resizing leaves no preview URL', async ({ page, server }) => {
+  await openApp(page)
+  await connect(page, server)
+  await page.evaluate(() => {
+    const create = URL.createObjectURL
+    const revoke = URL.revokeObjectURL
+    const active = new Set<string>()
+    URL.createObjectURL = (blob) => {
+      const url = create(blob)
+      active.add(url)
+      return url
+    }
+    URL.revokeObjectURL = (url) => {
+      active.delete(url)
+      revoke(url)
+    }
+    const encode = HTMLCanvasElement.prototype.toBlob
+    HTMLCanvasElement.prototype.toBlob = function (callback) {
+      encode.call(this, (blob) => {
+        document.body.dataset.encoding = 'paused'
+        document.addEventListener('resume-encoding', () => {
+          callback(blob)
+          setTimeout(() => { document.body.dataset.urls = String(active.size) }, 0)
+        }, { once: true })
+      }, 'image/jpeg')
+    }
+  })
+  const data = await page.evaluate(() => document.createElement('canvas').toDataURL().split(',')[1])
+  await page.getByLabel('Take photo', { exact: true }).setInputFiles({
+    name: 'test.png', mimeType: 'image/png', buffer: Buffer.from(data, 'base64'),
+  })
+  await expect(page.locator('body')).toHaveAttribute('data-encoding', 'paused')
+  // Navigate programmatically because the modal blocks pointer clicks on the tab bar.
+  await page.locator('#tab-summary').evaluate((tab: HTMLElement) => tab.click())
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.evaluate(() => document.dispatchEvent(new Event('resume-encoding')))
+  await expect(page.locator('body')).toHaveAttribute('data-urls', '0')
+})
 
 test('keeps the entry controls within the page with a long date and larger text', async ({ page, server }) => {
   await page.setViewportSize({ width: 440, height: 956 })
@@ -128,11 +194,14 @@ test('photo identifies an item, lets the user enter the amount, and Jev categori
   await expect(dialog).toBeVisible()
   await expect(dialog.getByText(/OpenRouter processes photos when enabled/)).toBeVisible()
   await expect(dialog.getByLabel('Item', { exact: true })).toHaveValue('Chicken Bento')
-  await dialog.getByLabel('Amount', { exact: true }).fill('90')
+  await checkImeEnter(dialog.getByLabel('Amount', { exact: true }))
+  await dialog.getByLabel('Amount', { exact: true }).fill('９０')
   await dialog.getByRole('button', { name: 'Add', exact: true }).click()
   await expect(dialog).toBeHidden()
 
   await expect(row(page, /Chicken Bento NT\$90 Food/)).toBeVisible()
+  // The app still has to push the classification. A concurrent sync receives 429.
+  await expect(page.getByRole('banner').getByRole('status')).toHaveText('Synced')
   expect(await server.entries('item', 'amount', 'category')).toEqual([
     { item: 'Chicken Bento', amount: 90, category: 'Food' },
   ])
