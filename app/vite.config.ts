@@ -4,8 +4,12 @@ import type { Plugin } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import { defineConfig } from 'vitest/config'
 
+function appName(demo: boolean) {
+  return demo ? 'JACOB 測試版' : 'JACOB'
+}
+
 /** Build only: the dev server needs inline scripts and a websocket that this policy would block. */
-function csp(demo: boolean): Plugin {
+function buildMetadata(demo: boolean): Plugin {
   const policy = [
     "default-src 'self'",
     demo
@@ -18,15 +22,21 @@ function csp(demo: boolean): Plugin {
     "form-action 'none'",
   ].join('; ')
   return {
-    name: 'jacob-csp',
+    name: 'jacob-build-metadata',
     apply: 'build',
-    transformIndexHtml: () => [
-      {
-        tag: 'meta',
-        attrs: { 'http-equiv': 'Content-Security-Policy', content: policy },
-        injectTo: 'head-prepend',
-      },
-    ],
+    transformIndexHtml(html) {
+      const charset = '<meta charset="UTF-8" />'
+      if (!html.includes(charset)) throw new Error('Missing CSP insertion point')
+      const csp = `<meta http-equiv="Content-Security-Policy" content="${policy}" />`
+      const name = appName(demo)
+      return html
+        .replace(charset, `${charset}\n    ${csp}`)
+        .replace('name="apple-mobile-web-app-title" content="JACOB"', `name="apple-mobile-web-app-title" content="${name}"`)
+        .replace('<title>JACOB</title>', `<title>${name}</title>`)
+    },
+    generateBundle() {
+      if (demo) this.emitFile({ type: 'asset', fileName: '.nojekyll', source: '' })
+    },
   }
 }
 
@@ -34,13 +44,14 @@ export default defineConfig(({ mode }) => ({
   base: mode === 'demo' ? './' : '/',
   plugins: [
     react(),
-    csp(mode === 'demo'),
+    buildMetadata(mode === 'demo'),
     VitePWA({
       registerType: 'prompt',
       manifest: {
-        name: mode === 'demo' ? 'JACOB 測試版' : 'JACOB',
-        short_name: mode === 'demo' ? 'JACOB 測試版' : 'JACOB',
-        description: 'Personal bookkeeping',
+        name: appName(mode === 'demo'),
+        short_name: appName(mode === 'demo'),
+        description: mode === 'demo' ? '個人記帳測試版' : 'Personal bookkeeping',
+        lang: mode === 'demo' ? 'zh-TW' : 'en',
         display: 'standalone',
         orientation: 'portrait',
         id: './',
@@ -61,7 +72,8 @@ export default defineConfig(({ mode }) => ({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,png,woff2,webmanifest}'],
+        // The plugin already adds the manifest and its icons.
+        globPatterns: ['**/*.{js,css,html,woff2}'],
         navigateFallbackDenylist: [/^\/(api\/|health$)/],
       },
     }),

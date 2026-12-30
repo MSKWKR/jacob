@@ -24,7 +24,7 @@ Run the checks that cover the touched area before reporting done:
 - **Server (`server/`)**: `uv run ruff check . && uv run ruff format --check . && uv run pytest -q`
 - **App (`app/`)**: `npm run lint && npm test && npm run build && npm run build:demo`
 - **E2E (`app/`)**: `npx tsc -p e2e && npm run e2e` (`npm run build` skips `e2e/` type-checking; `e2e` starts its own local server and fake Jev)
-- **CI scripts (root)**: `python3 -I .github/scripts/check_pins.py && python3 -B .github/scripts/test_check_sarif.py`
+- **CI scripts (root)**: `python3 -I .github/scripts/check_pins.py && python3 -B .github/scripts/test_check_pins.py && python3 -B .github/scripts/test_check_sarif.py`
 - **Container (root, when Docker/packaging changes)**: `bash deploy/smoke.sh`
 
 ## High-risk invariants
