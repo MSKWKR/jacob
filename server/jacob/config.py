@@ -18,7 +18,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict, SettingsError
 _DEFAULT_CATEGORIES = Path(__file__).resolve().parents[2] / "config" / "categories.json"
 _LEDGER_ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,47}")
 _FIREBASE_PROJECT_ID = re.compile(r"[a-z0-9][a-z0-9-]{3,62}")
-_DEFAULT_FIREBASE_JWKS_URL = (
+DEFAULT_FIREBASE_JWKS_URL = (
     "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com"
 )
 _DEFAULT_DECISIONS_URL = "https://openrouter.ai/api/v1/decisions"
@@ -30,15 +30,42 @@ class ConfigError(Exception):
     """Startup configuration problem. The message never contains a configured value."""
 
 
-class StorageSettings(BaseSettings):
-    """Paths and backup schedule. Needs no secrets, so the backup commands can use it."""
-
+class EnvironmentSettings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="JACOB_",
         env_ignore_empty=True,
         extra="ignore",
         hide_input_in_errors=True,
     )
+
+    @classmethod
+    def load(cls) -> Self:
+        try:
+            return cls()
+        except SettingsError:
+            raise ConfigError("Invalid configuration") from None
+        except ValidationError as exc:
+            problems = "; ".join(
+                f"JACOB_{str(error['loc'][0]).upper()}: {error['msg']}"
+                if error["loc"]
+                else error["msg"]
+                for error in exc.errors()
+            )
+            raise ConfigError(f"Invalid configuration: {problems}") from None
+
+
+class JevSettings(EnvironmentSettings):
+    """Classification settings shared by the API and standalone tools."""
+
+    openrouter_api_key: SecretStr = SecretStr("")
+    model: str = "typesafe/jev-1.16"
+    decisions_url: str = _DEFAULT_DECISIONS_URL
+    classify_timeout_seconds: float = Field(10, gt=0, le=120)
+    categories_file: Path = _DEFAULT_CATEGORIES
+
+
+class StorageSettings(EnvironmentSettings):
+    """Paths and backup schedule. Needs no secrets, so the backup commands can use it."""
 
     db_path: Path = Path("data/jacob.db")
     ledger_dir: Path | None = None
@@ -68,29 +95,25 @@ class StorageSettings(BaseSettings):
         return settings
 
 
-class Settings(StorageSettings):
+class Settings(StorageSettings, JevSettings):
     firebase_project_id: str
     firebase_api_key: str
     firebase_auth_domain: str = ""
-    firebase_jwks_url: str = _DEFAULT_FIREBASE_JWKS_URL
+    firebase_jwks_url: str = DEFAULT_FIREBASE_JWKS_URL
     max_ledgers: int = Field(16, ge=1, le=1024)
     ledger_max_mib: int = Field(64, ge=1, le=1024)
     allow_custom_endpoints: bool = False
     # Directory of the built app; without it the server answers the API only.
     app_dir: Path | None = None
-    openrouter_api_key: SecretStr = SecretStr("")
-    model: str = "typesafe/jev-1.16"
-    decisions_url: str = _DEFAULT_DECISIONS_URL
     vision_model: str = "deepseek/deepseek-v4.1-flash-1214"
     chat_completions_url: str = _DEFAULT_CHAT_COMPLETIONS_URL
+    # Validate legacy deployments without using confidence to decide acceptance.
     confidence_threshold: float = Field(0.8, ge=0, le=1)
-    classify_timeout_seconds: float = Field(10, gt=0, le=120)
     classify_daily_limit: int = Field(50, ge=0, le=1000)
     classify_global_daily_limit: int = Field(200, ge=0, le=10000)
     photo_timeout_seconds: float = Field(15, gt=0, le=120)
     photo_daily_limit: int = Field(30, ge=0, le=1000)
     photo_global_daily_limit: int = Field(100, ge=0, le=10000)
-    categories_file: Path = _DEFAULT_CATEGORIES
 
     @property
     def effective_firebase_auth_domain(self) -> str:
@@ -103,7 +126,7 @@ class Settings(StorageSettings):
     @model_validator(mode="after")
     def _check_endpoints(self) -> Self:
         if not self.allow_custom_endpoints and (
-            self.firebase_jwks_url != _DEFAULT_FIREBASE_JWKS_URL
+            self.firebase_jwks_url != DEFAULT_FIREBASE_JWKS_URL
             or self.decisions_url != _DEFAULT_DECISIONS_URL
             or self.chat_completions_url != _DEFAULT_CHAT_COMPLETIONS_URL
         ):
@@ -147,18 +170,7 @@ class Settings(StorageSettings):
 
 
 def load_settings() -> Settings:
-    try:
-        return Settings()
-    except SettingsError:
-        raise ConfigError("Invalid configuration") from None
-    except ValidationError as exc:
-        problems = "; ".join(
-            f"JACOB_{str(error['loc'][0]).upper()}: {error['msg']}"
-            if error["loc"]
-            else error["msg"]
-            for error in exc.errors()
-        )
-        raise ConfigError(f"Invalid configuration: {problems}") from None
+    return Settings.load()
 
 
 class Category(BaseModel):

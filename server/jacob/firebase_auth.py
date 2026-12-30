@@ -10,11 +10,10 @@ from dataclasses import dataclass
 import httpx
 import jwt
 
+from jacob.config import DEFAULT_FIREBASE_JWKS_URL
+
 log = logging.getLogger(__name__)
 
-_DEFAULT_JWKS_URL = (
-    "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com"
-)
 _MAX_AGE = re.compile(r"max-age=(\d+)")
 _MIN_CACHE_SECONDS = 60.0
 _MAX_CACHE_SECONDS = 86_400.0
@@ -59,7 +58,7 @@ class FirebaseVerifier:
         self,
         project_id: str,
         *,
-        jwks_url: str = _DEFAULT_JWKS_URL,
+        jwks_url: str = DEFAULT_FIREBASE_JWKS_URL,
         http_client: httpx.AsyncClient | None = None,
     ) -> None:
         self.project_id = project_id

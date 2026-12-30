@@ -113,3 +113,8 @@ def test_missing_key(jev, monkeypatch, tmp_path, capsys):
 
     assert "JACOB_OPENROUTER_API_KEY" in capsys.readouterr().err
     assert not jev.called
+
+
+def test_accuracy_ignores_storage_settings(monkeypatch, jev, tmp_path):
+    monkeypatch.setenv("JACOB_BACKUP_HOUR", "invalid")
+    assert accuracy.main([str(write(tmp_path, "bento,Food"))]) == 0

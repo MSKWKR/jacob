@@ -8,8 +8,6 @@ import sqlite3
 import sys
 from pathlib import Path
 
-from pydantic import ValidationError
-
 from jacob import backup
 from jacob.config import ConfigError, StorageSettings
 
@@ -38,15 +36,7 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
     try:
-        settings = StorageSettings()
-    except ValidationError as exc:
-        problems = "; ".join(
-            f"JACOB_{str(error['loc'][0]).upper()}: {error['msg']}" for error in exc.errors()
-        )
-        print(f"Invalid configuration: {problems}", file=sys.stderr)
-        return 2
-
-    try:
+        settings = StorageSettings.load()
         if args.command != "loop" and args.ledger:
             settings = settings.for_ledger(args.ledger)
         elif args.command == "restore" and settings.ledger_dir:
