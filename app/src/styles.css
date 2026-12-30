@@ -1274,6 +1274,16 @@ div.entry-row {
 
 /* Monthly report & preferences */
 
+.update-ready {
+  display: block;
+  width: 100%;
+  margin: 0 auto var(--space);
+}
+
+.auth-plate + .update-ready {
+  width: min(460px, 100% - 2 * var(--gutter));
+}
+
 .preferences,
 .overview {
   grid-template-columns: repeat(2, minmax(0, 1fr));
