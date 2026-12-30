@@ -33,7 +33,7 @@ The session route returns the authenticated ledger ID during sign-in.
 - The cursor is a change counter on the server. `since: null` starts a full pull. Each page contains up to 200 changes across entries and mappings, plus any conflict winners from that push. Continue with the returned `cursor` and `server_id` while `has_more` is true.
 - `full_resync` is true when `server_id` differs or `since` is ahead of the server (database replaced or
   restored). The phone then marks all its rows dirty and sends them again, once per run. A snapshot rollback or hand
-  copy keeps `server_id`: see the [warning](operations.md#restore).
+  copy keeps `server_id`: see the [warning](operations.md#restore-a-ledger).
 - At most 1000 rows per list (the app sends 500) and 5 MB. One invalid row fails the whole push with 422.
   Limits: item 500 characters, category 100, dedupe_key 200.
 - Create and update timestamps may be up to five minutes ahead of server time. The latest expense date is 1,830 days ahead of the server's UTC date. Invalid dates leave the batch unsynced.

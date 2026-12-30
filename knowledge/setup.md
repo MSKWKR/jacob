@@ -22,9 +22,9 @@ Production is a TrueNAS custom app. Tailscale controls who can reach the app and
 3. Save a private copy of [the YAML template](../deploy/truenas.example.yaml) as `truenas.yaml` and restrict permissions (`chmod 600 truenas.yaml`). Fill in `JACOB_FIREBASE_PROJECT_ID`, `JACOB_FIREBASE_API_KEY`, and `TS_AUTHKEY`. After Tailscale enrolls on first start, you can remove `TS_AUTHKEY` from the deployed YAML.
 4. Optional. Leave `JACOB_OPENROUTER_API_KEY` empty to classify manually. If you enable AI, tell users that OpenRouter receives unmatched item names and amounts for Jev, and resized photos for identification. See [AI controls](security.md#operational-controls) to disable either feature. Set a credit limit on its key. JACOB also applies daily per-ledger and global limits.
 5. In Apps, install via YAML, name the app `jacob`, and paste the filled-in YAML. Check that the app and its Tailscale service become healthy. Open the JACOB node's HTTPS address with Tailscale on.
-6. Share the **jacob** machine with each family member using their own Tailscale account, as with SHOKU.
+6. Share the **jacob** machine with each family member using their own Tailscale account.
 
-Replace the template's `sha256:REPLACE_WITH_PUBLISHED_DIGEST` placeholder with the digest from the release's GitHub Actions summary. Both services use that image. To update an existing installation, set both image references to the new digest and redeploy in TrueNAS. Keep the data and backup directories across updates. See [Operations](operations.md) for backup and restore.
+Replace the template's `sha256:REPLACE_WITH_PUBLISHED_DIGEST` placeholder in `x-app` with the digest from the release's GitHub Actions summary. Both `jacob` and `backup` inherit that image. To update an existing installation, update that digest and redeploy in TrueNAS. Keep the data and backup directories across updates. See [Operations](operations.md) for backup and restore.
 
 ## Each phone
 
@@ -32,10 +32,9 @@ Replace the template's `sha256:REPLACE_WITH_PUBLISHED_DIGEST` placeholder with t
 2. Choose Share > Add to Home Screen. Open the app from the icon.
 3. Tap **Create account**, enter an email and password, click the Firebase verification link sent to that inbox, and tap **I verified my email**.
 4. Add an entry such as `雞腿便當９０元`. Open Settings and check that the app synced. Test opening the app and adding an entry in airplane mode. Reconnect to sync.
-5. Use the header buttons to switch between light/dark mode and English / 繁體中文.
+5. Use the header buttons to switch between light/dark mode and English / 繁體中文, and pick a color theme under **Settings**.
 
-On the Entries tab, **Voice** uses the browser's speech recognition in the app language. If it is unavailable,
-use the keyboard's mic. Review the draft before adding the expense.
+On the Entries tab, **Voice** uses the browser's speech recognition in the app language (if unavailable, use the keyboard's mic), and **Photo** suggests an item name from a photo when OpenRouter is configured. Review the draft before adding the expense.
 
 To switch accounts on a device, open **Settings → Account → Sign out** (which clears local data on the device after warning if there are unsynced changes) and sign in with the other account.
 
