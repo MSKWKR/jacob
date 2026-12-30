@@ -1,0 +1,128 @@
+/* Folder Papers by @alex.dsgnr, in the original cool-to-hot order.
+ * https://www.threads.com/@alex.dsgnr/post/Dhh_3ScgAM4
+ * Each swatch shares its four gradient stops with the spending card.
+ * Solid action and surface colors are tuned separately for text contrast.
+ */
+[data-color-theme='default'] {
+  --tone-1: #15533F; --tone-2: #33745E; --tone-3: #FFCA4B; --tone-4: #FFF1BD;
+}
+
+[data-color-theme='absinthe'] {
+  --tone-1: #024516; --tone-2: #06D4CB; --tone-3: #D1E77D; --tone-4: #F6CCE9;
+  --palette-action: light-dark(#02635D, #06D4CB);
+  --surface-dark: #152C28;
+}
+
+[data-color-theme='citrus'] {
+  --tone-1: #2B3378; --tone-2: #0278C2; --tone-3: #F0FEA6; --tone-4: #FFED03;
+  --palette-action: light-dark(#2B4792, #F0FEA6);
+  --surface-dark: #1A243B;
+}
+
+[data-color-theme='lime'] {
+  --tone-1: #0B0B0B; --tone-2: #1C2A06; --tone-3: #C9F31D; --tone-4: #F6FFD9;
+  --palette-action: light-dark(#41600B, #C9F31D);
+  --surface-dark: #222A19;
+}
+
+[data-color-theme='mint'] {
+  --tone-1: #04140F; --tone-2: #0B3D2E; --tone-3: #2DD4A3; --tone-4: #E6FFF7;
+  --palette-action: light-dark(#09664C, #2DD4A3);
+  --surface-dark: #162C26;
+}
+
+[data-color-theme='reef'] {
+  --tone-1: #015C88; --tone-2: #02C4A1; --tone-3: #91E0F7; --tone-4: #F0C0FD;
+  --palette-action: light-dark(#015C88, #64E4D0);
+  --surface-dark: #142A34;
+}
+
+[data-color-theme='lagoon'] {
+  --tone-1: #03045E; --tone-2: #0077B6; --tone-3: #00B4D8; --tone-4: #CAF0F8;
+  --palette-action: light-dark(#005E95, #50D4EF);
+  --surface-dark: #16273F;
+}
+
+[data-color-theme='horizon'] {
+  --tone-1: #0A0D14; --tone-2: #0C3A78; --tone-3: #2F8FD8; --tone-4: #EFC794;
+  --palette-action: light-dark(#0C3A78, #EFC794);
+  --surface-dark: #1A2536;
+}
+
+[data-color-theme='sky'] {
+  --tone-1: #2A5CE6; --tone-2: #5B83EB; --tone-3: #8EAAF0; --tone-4: #FFFFFF;
+  --palette-action: light-dark(#234FC9, #9EB9FF);
+  --surface-dark: #1C2642;
+}
+
+[data-color-theme='blush'] {
+  --tone-1: #4250D8; --tone-2: #4096E4; --tone-3: #CDD7E0; --tone-4: #FDA5F0;
+  --palette-action: light-dark(#424FC7, #FDA5F0);
+  --surface-dark: #222540;
+}
+
+[data-color-theme='neon'] {
+  --tone-1: #0A0A12; --tone-2: #7C3AED; --tone-3: #EC4899; --tone-4: #22D3EE;
+  --palette-action: light-dark(#692BD8, #22D3EE);
+  --surface-dark: #251D36;
+}
+
+[data-color-theme='ultraviolet'] {
+  --tone-1: #1C023E; --tone-2: #6307AD; --tone-3: #8327EA; --tone-4: #E551C2;
+  --palette-action: light-dark(#6307AD, #EFA2FF);
+  --surface-dark: #281B39;
+}
+
+[data-color-theme='candy'] {
+  --tone-1: #A18CD1; --tone-2: #FBC2EB; --tone-3: #FF9A9E; --tone-4: #FAD0C4;
+  --palette-action: light-dark(#784DAB, #FBC2EB);
+  --surface-dark: #312339;
+}
+
+[data-color-theme='peach'] {
+  --tone-1: #9D8189; --tone-2: #F4ACB7; --tone-3: #FFCAD4; --tone-4: #FFE5D9;
+  --palette-action: light-dark(#A04060, #F4ACB7);
+  --surface-dark: #332228;
+}
+
+[data-color-theme='orchid'] {
+  --tone-1: #704495; --tone-2: #FE2785; --tone-3: #FE687D; --tone-4: #CFD1DD;
+  --palette-action: light-dark(#A61D65, #FF90B5);
+  --surface-dark: #331F33;
+}
+
+[data-color-theme='rose'] {
+  --tone-1: #0B0B1E; --tone-2: #3A2A8C; --tone-3: #E0577E; --tone-4: #FFC58F;
+  --palette-action: light-dark(#9F2853, #FF90A7);
+  --surface-dark: #2C2037;
+}
+
+[data-color-theme='dusk'] {
+  --tone-1: #0D1B4C; --tone-2: #6D4CE8; --tone-3: #FF7A59; --tone-4: #FFD29D;
+  --palette-action: light-dark(#5D36CC, #FF997E);
+  --surface-dark: #26213E;
+}
+
+[data-color-theme='sunset'] {
+  --tone-1: #14002E; --tone-2: #5A189A; --tone-3: #FF6D00; --tone-4: #FFD60A;
+  --palette-action: light-dark(#681B9F, #FFD60A);
+  --surface-dark: #301C3A;
+}
+
+[data-color-theme='amber'] {
+  --tone-1: #691502; --tone-2: #FEA403; --tone-3: #FECA2B; --tone-4: #F8FAEE;
+  --palette-action: light-dark(#8E4200, #FECA2B);
+  --surface-dark: #322519;
+}
+
+[data-color-theme='tangerine'] {
+  --tone-1: #FE4801; --tone-2: #FB6001; --tone-3: #FDAE01; --tone-4: #FEDB91;
+  --palette-action: light-dark(#B53D00, #FDAE01);
+  --surface-dark: #352319;
+}
+
+[data-color-theme='ember'] {
+  --tone-1: #5A0104; --tone-2: #FE0102; --tone-3: #FD9503; --tone-4: #FDE9D6;
+  --palette-action: light-dark(#A22214, #FFA34D);
+  --surface-dark: #351E1E;
+}

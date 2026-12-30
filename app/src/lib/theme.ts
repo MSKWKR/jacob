@@ -1,20 +1,32 @@
+import { defaultColorTheme, findColorTheme, type ColorTheme } from './colorThemes'
+
 export type Theme = 'light' | 'dark'
 
 const STORAGE_KEY = 'jacob-theme'
+const COLOR_KEY = 'jacob-color-theme'
 const DARK_QUERY = '(prefers-color-scheme: dark)'
-const THEME_COLOR: Record<Theme, string> = {
-  light: '#FFFFFF',
-  dark: '#1A2925',
-}
 
-export function getSavedTheme(): Theme | null {
+function readPreference(key: string): string | null {
   if (typeof window === 'undefined') return null
   try {
-    const saved = window.localStorage.getItem(STORAGE_KEY)
-    return saved === 'light' || saved === 'dark' ? saved : null
+    return window.localStorage.getItem(key)
   } catch {
     return null
   }
+}
+
+function savePreference(key: string, value: string): void {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.setItem(key, value)
+  } catch {
+    // Storage may be unavailable in restricted contexts. Still apply for this session.
+  }
+}
+
+export function getSavedTheme(): Theme | null {
+  const saved = readPreference(STORAGE_KEY)
+  return saved === 'light' || saved === 'dark' ? saved : null
 }
 
 export function getSystemTheme(): Theme {
@@ -26,18 +38,36 @@ export function getInitialTheme(): Theme {
   return getSavedTheme() ?? getSystemTheme()
 }
 
-function syncThemeColor(theme: Theme | null): void {
+export function getColorTheme(): ColorTheme {
+  if (typeof document === 'undefined') return defaultColorTheme
+  return findColorTheme(document.documentElement.dataset.colorTheme)
+}
+
+function syncThemeColor(): void {
   if (typeof document === 'undefined') return
-  const metas = document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')
-  for (const meta of metas) {
-    if (theme) {
-      meta.content = THEME_COLOR[theme]
-    } else if (meta.media.includes('dark')) {
-      meta.content = THEME_COLOR.dark
-    } else {
-      meta.content = THEME_COLOR.light
-    }
+  const mode = document.documentElement.dataset.theme
+  const darkSurface = window.getComputedStyle(document.documentElement)
+    .getPropertyValue('--surface-dark').trim() || '#1A2925'
+  for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')) {
+    const dark = mode ? mode === 'dark' : meta.media.includes('dark')
+    meta.content = dark ? darkSurface : '#FFFFFF'
   }
+}
+
+function applyColorTheme(theme: ColorTheme): void {
+  if (typeof document === 'undefined') return
+  const root = document.documentElement
+  if (theme.id === defaultColorTheme.id) {
+    delete root.dataset.colorTheme
+  } else {
+    root.dataset.colorTheme = theme.id
+  }
+  syncThemeColor()
+}
+
+export function setColorThemePreference(theme: ColorTheme): void {
+  savePreference(COLOR_KEY, theme.id)
+  applyColorTheme(theme)
 }
 
 export function applySavedTheme(): Theme {
@@ -49,22 +79,16 @@ export function applySavedTheme(): Theme {
       delete document.documentElement.dataset.theme
     }
   }
-  syncThemeColor(saved)
+  applyColorTheme(findColorTheme(readPreference(COLOR_KEY)))
   return saved ?? getSystemTheme()
 }
 
 export function setThemePreference(theme: Theme): void {
-  if (typeof window !== 'undefined') {
-    try {
-      window.localStorage.setItem(STORAGE_KEY, theme)
-    } catch {
-      // Storage may be unavailable in restricted contexts; still apply for this session.
-    }
-  }
+  savePreference(STORAGE_KEY, theme)
   if (typeof document !== 'undefined') {
     document.documentElement.dataset.theme = theme
   }
-  syncThemeColor(theme)
+  syncThemeColor()
 }
 
 export function subscribeSystemTheme(onChange: (theme: Theme) => void): () => void {

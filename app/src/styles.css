@@ -2,6 +2,8 @@
  * JACOB: warm paper backdrop with crisp cards, soft category tones, and a responsive two-column
  * dashboard on desktop that folds into a single-column flex app-shell on mobile.
  */
+@import './colorThemes.css';
+
 :root {
   color-scheme: light dark;
   --paper: light-dark(#f8f8f4, #101a18);
@@ -60,6 +62,30 @@
 
 :root[data-theme='dark'] {
   color-scheme: dark;
+}
+
+/* Color themes follow the same system or explicit mode as the original palette. */
+:root[data-color-theme] {
+  --action: var(--palette-action);
+  --rice: light-dark(white, var(--surface-dark));
+  --ink: light-dark(color-mix(in srgb, var(--action) 40%, #111118), #faf9ff);
+  --muted: color-mix(in srgb, var(--ink) 72%, var(--rice));
+  --on-action: light-dark(white, var(--surface-dark));
+  --action-hover: color-mix(in srgb, var(--action) 87%, var(--ink));
+  --focus: var(--action);
+  --paper: light-dark(
+    color-mix(in srgb, var(--action) 6%, white),
+    color-mix(in srgb, var(--surface-dark) 66%, black)
+  );
+  --field: color-mix(in srgb, var(--action) 7%, var(--rice));
+  --field-hover: color-mix(in srgb, var(--action) 11%, var(--rice));
+  --field-active: color-mix(in srgb, var(--action) 17%, var(--rice));
+  --edge: color-mix(in srgb, var(--ink) 15%, var(--rice));
+  --line: color-mix(in srgb, var(--ink) 9%, var(--rice));
+  --selected: color-mix(in srgb, var(--action) 16%, var(--rice));
+  --on-selected: color-mix(in srgb, var(--action) 70%, var(--ink));
+  --selected-edge: color-mix(in srgb, var(--action) 60%, var(--rice));
+  --tab-accent: var(--action);
 }
 
 * {
@@ -534,7 +560,7 @@ h1 {
   position: absolute;
   inset: auto 2px -1px;
   height: 4px;
-  background: #ffbd2b;
+  background: var(--tab-accent, #ffbd2b);
   border-radius: 4px 4px 0 0;
 }
 
@@ -603,6 +629,18 @@ h1 {
   align-items: flex-start;
   justify-content: center;
   padding-inline: 5%;
+}
+
+/* Keep the text end light or dark while showing all four stops across the card. */
+[data-color-theme] .spending-card {
+  color: var(--ink);
+  background:
+    linear-gradient(100deg, light-dark(#ffffffa6, #080812b8) 41%, transparent 78%),
+    linear-gradient(115deg,
+      light-dark(var(--tone-4), var(--tone-1)) 12%,
+      light-dark(var(--tone-3), var(--tone-2)) 48%,
+      light-dark(var(--tone-2), var(--tone-3)) 78%,
+      light-dark(var(--tone-1), var(--tone-4)));
 }
 
 /* Two curved edges catch the light, leaving the amount on an even surface. */
@@ -918,7 +956,8 @@ h1 {
   margin-top: 16px;
 }
 
-.chips label {
+.chips label,
+.color-themes label {
   position: relative;
   touch-action: manipulation;
   user-select: none;
@@ -926,7 +965,8 @@ h1 {
   -webkit-touch-callout: none;
 }
 
-.chips input {
+.chips input,
+.color-themes input {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -972,7 +1012,7 @@ h1 {
 .chips input:checked:focus-visible + span {
   background: var(--selected);
   color: var(--on-selected);
-  border-color: light-dark(#87b69f, #73a990);
+  border-color: var(--selected-edge, light-dark(#87b69f, #73a990));
 }
 
 @media (forced-colors: active) {
@@ -1516,6 +1556,54 @@ div.entry-row {
 }
 
 /* Settings, Auth, and Sheets */
+
+.preferences .section-head select {
+  width: min(50%, 12rem);
+}
+
+.color-themes {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  margin: 12px -5px -5px;
+}
+
+.color-themes label {
+  padding: 5px;
+}
+
+.color-themes label > span {
+  display: grid;
+  place-items: center;
+  height: clamp(40px, 6vw, 54px);
+  background: linear-gradient(180deg, var(--tone-1), var(--tone-2) 33%, var(--tone-3) 67%, var(--tone-4));
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.08);
+}
+
+.color-themes input:checked + span {
+  outline: 2px solid var(--action);
+  outline-offset: 2px;
+}
+
+.color-themes input:focus-visible + span {
+  outline: 3px dashed var(--focus);
+  outline-offset: 2px;
+}
+
+.color-themes .icon {
+  padding: 2px;
+  border-radius: 50%;
+  background: var(--rice);
+  color: var(--ink);
+  stroke-width: 3;
+}
+
+@media (hover: hover) {
+  .color-themes input:hover:not(:checked) + span {
+    outline: 2px solid var(--edge);
+    outline-offset: 2px;
+  }
+}
 
 .facts {
   display: grid;
