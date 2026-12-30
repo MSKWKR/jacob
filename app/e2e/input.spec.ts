@@ -165,6 +165,41 @@ test('toggles light and dark mode and remembers the choice', async ({ page }) =>
   await expect.poll(background).toBe('rgb(248, 248, 244)')
 })
 
+test('color themes persist across modes and use a dropdown on mobile', async ({ page, server }) => {
+  await page.emulateMedia({ colorScheme: 'light' })
+  await openApp(page)
+  await connect(page, server)
+  await goTo(page, 'Settings')
+
+  const dropdown = page.getByRole('combobox', { name: 'Color theme' })
+  const swatches = page.getByRole('radiogroup', { name: 'Color theme' })
+  await expect(swatches).toHaveCount(0)
+  await expect(dropdown).toHaveValue('default')
+  await expect(dropdown.locator('option')).toHaveCount(21)
+  await dropdown.selectOption({ label: 'Sunset' })
+  await goTo(page, 'Entries')
+  const addButton = page.getByRole('button', { name: 'Add entry' })
+  await expect(addButton).toHaveCSS('background-color', 'rgb(104, 27, 159)')
+  await page.getByRole('button', { name: 'Switch to dark mode' }).click()
+  await expect(addButton).toHaveCSS('background-color', 'rgb(255, 214, 10)')
+  await page.reload()
+  await expect(addButton).toHaveCSS('background-color', 'rgb(255, 214, 10)')
+  await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute('content', /#301c3a/i)
+
+  await goTo(page, 'Settings')
+  await expect(dropdown).toHaveValue('sunset')
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await expect(dropdown).toHaveCount(0)
+  await expect(swatches.getByRole('radio', { name: 'Sunset' })).toBeChecked()
+  const gradients = await swatches.locator('span').evaluateAll((items) =>
+    items.map((item) => getComputedStyle(item).backgroundImage),
+  )
+  expect(new Set(gradients).size).toBe(21)
+  expect(gradients).not.toContain('none')
+  await swatches.getByRole('radio', { name: 'Default' }).check()
+  await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(16, 26, 24)')
+})
+
 test('imports a third-party CSV with category/payment mapping and skips duplicates on re-import', async ({
   page,
   server,

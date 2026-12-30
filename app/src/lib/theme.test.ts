@@ -1,8 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { defaultColorTheme, findColorTheme } from './colorThemes'
 import {
   applySavedTheme,
+  getColorTheme,
   getInitialTheme,
   getSavedTheme,
+  setColorThemePreference,
   setThemePreference,
   subscribeSystemTheme,
 } from './theme'
@@ -23,6 +26,9 @@ function installDom(options: { saved?: string | null; prefersDark?: boolean } = 
   Object.defineProperty(globalThis, 'window', {
     configurable: true,
     value: {
+      getComputedStyle: () => ({
+        getPropertyValue: () => dataset.colorTheme ? '#202030' : '',
+      }),
       localStorage: {
         getItem: (key: string) => store.get(key) ?? null,
         setItem: (key: string, value: string) => {
@@ -93,9 +99,32 @@ describe('theme', () => {
   })
 
   it('ignores invalid stored values', () => {
-    installDom({ saved: 'sepia', prefersDark: false })
+    const env = installDom({ saved: 'sepia', prefersDark: false })
+    env.store.set('jacob-color-theme', 'unknown')
     expect(getSavedTheme()).toBeNull()
-    expect(getInitialTheme()).toBe('light')
+    expect(applySavedTheme()).toBe('light')
+    expect(getColorTheme()).toBe(defaultColorTheme)
+    expect(env.dataset.colorTheme).toBeUndefined()
+  })
+
+  it('restores a color theme without overriding system mode and resets it independently', () => {
+    const env = installDom({ prefersDark: true })
+    env.store.set('jacob-color-theme', 'lagoon')
+    expect(applySavedTheme()).toBe('dark')
+    expect(env.dataset.theme).toBeUndefined()
+    expect(getColorTheme().id).toBe('lagoon')
+    expect(env.metas.map((meta) => meta.content)).toEqual(['#FFFFFF', '#202030'])
+
+    setColorThemePreference(findColorTheme('sunset'))
+    expect(env.store.get('jacob-color-theme')).toBe('sunset')
+    expect(getSavedTheme()).toBeNull()
+    setThemePreference('dark')
+    expect(env.metas.map((meta) => meta.content)).toEqual(['#202030', '#202030'])
+
+    setColorThemePreference(defaultColorTheme)
+    expect(getSavedTheme()).toBe('dark')
+    expect(env.dataset.colorTheme).toBeUndefined()
+    expect(env.metas.map((meta) => meta.content)).toEqual(['#1A2925', '#1A2925'])
   })
 
   it('tracks live system changes only until an explicit preference is chosen', () => {

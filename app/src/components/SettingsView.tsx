@@ -1,10 +1,12 @@
 import { useState } from 'react'
+import { version } from '../../package.json'
 import { getBackupStatus } from '../lib/backupStatus'
 import { signOut } from '../lib/firebaseAuth'
 import { t } from '../lib/locale'
 import { dirtyCount } from '../lib/queries'
 import { getSettings } from '../lib/settings'
 import { syncNow } from '../lib/sync'
+import { ColorThemePicker } from './ColorThemePicker'
 import { DataFiles } from './DataFiles'
 import { formatDateTime } from './format'
 import { SyncReport } from './SyncReport'
@@ -113,13 +115,16 @@ export function SettingsView({ persistence, today }: { persistence: Persistence;
             </p>
             <p>
               {t('Made by ', '由 ')}<strong>MSKWKR</strong>{t('', ' 製作')}
-              <span className="copyright">v1.0.1</span>
+              <span className="copyright">v{version}</span>
               <span className="copyright">© {today.slice(0, 4)}</span>
             </p>
           </footer>
         </section>
       </div>
-      <DataFiles />
+      <div className="preferences-stack">
+        <ColorThemePicker />
+        <DataFiles />
+      </div>
     </div>
   )
 }

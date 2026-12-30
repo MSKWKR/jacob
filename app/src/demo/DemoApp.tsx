@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Dashboard } from '../components/Dashboard'
+import { ColorThemePicker } from '../components/ColorThemePicker'
 import { DataFiles } from '../components/DataFiles'
 import { Icon } from '../components/Icon'
 import { SummaryView } from '../components/SummaryView'
@@ -36,7 +37,10 @@ function Settings() {
         )}</p>
         <footer className="credits">{t('Made by MSKWKR', '由 MSKWKR 製作')}</footer>
       </section>
-      <DataFiles />
+      <div className="preferences-stack">
+        <ColorThemePicker />
+        <DataFiles />
+      </div>
     </div>
   )
 }
