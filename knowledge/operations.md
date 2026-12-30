@@ -6,7 +6,7 @@ Grant or remove access to JACOB through Tailscale. Firebase Authentication handl
 
 ## Backups
 
-The backup service discovers every ledger under `/data/ledgers` automatically and saves each into its own folder in the backup dataset. It checks hourly scheduling in the configured time zone (default 03:00 Asia/Taipei) and takes a backup at startup for ledgers without a recent copy. Per-ledger retention keeps 7 daily, 4 weekly and 6 monthly copies. On TrueNAS these files are under `/mnt/Family/apps/jacob/backups`.
+The backup service discovers every ledger under `/data/ledgers` automatically and saves each into its own folder in the backup dataset. It checks hourly scheduling in the configured time zone (default 03:00 Asia/Taipei) and takes a backup at startup for ledgers without a recent copy. Per-ledger retention keeps 7 daily, 4 weekly and 6 monthly copies. On TrueNAS these files are under `/mnt/<pool>/apps/jacob/backups`.
 
 Run these in a Compose checkout or use the equivalent container command on TrueNAS.
 

@@ -13,9 +13,9 @@ Production is a TrueNAS custom app. Tailscale controls who can reach the app and
 1. In the TrueNAS shell, prepare the host directories as uid and gid 10001:
 
    ```sh
-   sudo mkdir -p /mnt/Family/apps/jacob/db /mnt/Family/apps/jacob/backups
-   sudo chown 10001:10001 /mnt/Family/apps/jacob/db /mnt/Family/apps/jacob/backups
-   sudo chmod 700 /mnt/Family/apps/jacob/db /mnt/Family/apps/jacob/backups
+   sudo mkdir -p /mnt/<pool>/apps/jacob/db /mnt/<pool>/apps/jacob/backups
+   sudo chown 10001:10001 /mnt/<pool>/apps/jacob/db /mnt/<pool>/apps/jacob/backups
+   sudo chmod 700 /mnt/<pool>/apps/jacob/db /mnt/<pool>/apps/jacob/backups
    ```
 
 2. Enable MagicDNS and HTTPS certificates in Tailscale. Create an enrollment key for the JACOB node.

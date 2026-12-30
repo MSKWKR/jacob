@@ -2,9 +2,9 @@
 # Save a private copy as truenas.yaml (chmod 600 truenas.yaml) before filling it in. Never commit that copy.
 # After Tailscale enrolls on first start (TS_AUTH_ONCE), you can clear TS_AUTHKEY from the deployed YAML.
 # In the TrueNAS shell, run once:
-#   sudo mkdir -p /mnt/Family/apps/jacob/db /mnt/Family/apps/jacob/backups
-#   sudo chown 10001:10001 /mnt/Family/apps/jacob/db /mnt/Family/apps/jacob/backups
-#   sudo chmod 700 /mnt/Family/apps/jacob/db /mnt/Family/apps/jacob/backups
+#   sudo mkdir -p /mnt/<pool>/apps/jacob/db /mnt/<pool>/apps/jacob/backups
+#   sudo chown 10001:10001 /mnt/<pool>/apps/jacob/db /mnt/<pool>/apps/jacob/backups
+#   sudo chmod 700 /mnt/<pool>/apps/jacob/db /mnt/<pool>/apps/jacob/backups
 # In Firebase Console: enable Authentication -> Sign-in method -> Email/Password.
 
 x-app: &app
@@ -41,7 +41,7 @@ services:
       JACOB_PHOTO_GLOBAL_DAILY_LIMIT: "100"
     volumes:
       - type: bind
-        source: /mnt/Family/apps/jacob/db
+        source: /mnt/<pool>/apps/jacob/db
         target: /data
         bind: { create_host_path: false }
 
@@ -55,11 +55,11 @@ services:
       JACOB_BACKUP_HOUR: "3"
     volumes:
       - type: bind
-        source: /mnt/Family/apps/jacob/db
+        source: /mnt/<pool>/apps/jacob/db
         target: /data
         bind: { create_host_path: false }
       - type: bind
-        source: /mnt/Family/apps/jacob/backups
+        source: /mnt/<pool>/apps/jacob/backups
         target: /backups
         bind: { create_host_path: false }
 
