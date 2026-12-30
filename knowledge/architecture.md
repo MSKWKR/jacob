@@ -12,25 +12,27 @@ app never needs to know it.
 
 ## App (`app/src/`)
 
-- `lib/`: data logic, including entries, sync, export, and the installation's paired ledger in IndexedDB.
-- `components/`: the Entries, Summary and Settings tabs. They write only through `lib/`.
+- `lib/`: data logic, including entries, sync, export, and the installation's signed-in ledger in IndexedDB.
+- `components/`: the Entries (with a side-by-side desktop `Dashboard`), Summary and Settings views. They write only through `lib/`.
 - The last number in the typed text is the amount; the rest is the item.
 
 ### Look
 
-The app is a lunchbox: a yellow lid holding each tab's main action, and compartments that share a thin wall. The
-Summary box (`Lunchbox.tsx`, `lib/treemap.ts`) sizes each category by its share of the month; the list below it has
-the exact figures. Colours, light and dark, are variables at the top of `styles.css`. Category colours and icons are
-in `categoryStyle.ts`. An icon or a name always goes with the colour. The font
-(Gabarito) ships with the app and works offline; Chinese uses the phone's own font.
+The app is a lunchbox: an accent lid holding each tab's main action, and compartments that share a thin wall. On
+desktop, `Dashboard.tsx` pairs the entry form and ledger with a monthly category breakdown ring. The Summary box
+(`Lunchbox.tsx`, `lib/treemap.ts`) sizes each category by its share of the month; the list below it has the exact
+figures. Base light and dark colours are variables at the top of `styles.css`, and selectable colour palettes live in
+`colorThemes.css` and `lib/colorThemes.ts`. Category colours and icons are in `categoryStyle.ts`. An icon or a name
+always goes with the colour. The font (Gabarito) ships with the app and works offline; Chinese uses the phone's own
+font.
 
 ## Server (`server/`)
 
 | File | Role |
 |---|---|
-| `jacob/main.py`, `jacob/auth.py`, `jacob/webapp.py` | Routes; token, origin and size guard; the app's files |
+| `jacob/main.py`, `jacob/auth.py`, `jacob/firebase_auth.py`, `jacob/webapp.py` | Routes; origin, size, rate and Firebase JWKS guards; the app's files |
 | `jacob/sync.py`, `jacob/db.py`, `jacob/models.py` | Merge rules and the only write paths; schema; validation |
-| `jacob/classify.py`, `jacob/jev.py`, `jacob/photo.py` | Category lookup, Jev decisions and photo identification |
+| `jacob/classify.py`, `jacob/jev.py`, `jacob/photo.py`, `jacob/budget.py` | Category lookup, Jev decisions, photo identification and daily AI budgets |
 | `jacob/model_input.py`, `jacob/openrouter.py` | Item screening and bounded provider requests |
 | `import_csv.py`, `backup.py`, `accuracy.py` | Command line tools |
 

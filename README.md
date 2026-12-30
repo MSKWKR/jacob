@@ -4,7 +4,7 @@
 
 A bookkeeping app for a family, with a private ledger for each person. Type `雞腿便當９０元` to add an expense.
 
-- The app supports 繁體中文 and English. Once paired, the PWA works offline.
+- The app supports 繁體中文 and English, light/dark mode with selectable color themes, voice and photo item input, and in-app JSON/CSV import. Once signed in, the PWA works offline.
 - The server (FastAPI + SQLite) runs at home behind Tailscale and also serves the app, so nothing is public. It is
   the second copy of each ledger and the only place that holds the optional OpenRouter key.
 - Categories come from your earlier choices, or from the Jev decision model.
@@ -18,6 +18,7 @@ Install on TrueNAS using the [YAML template](deploy/truenas.example.yaml) and [s
 | `app/` | Vite + React + TypeScript PWA |
 | `server/` | API, CSV importer, backup and accuracy scripts |
 | `config/` | `categories.json`, `import.example.toml` |
+| `knowledge/` | Setup, operations, security, architecture and sync docs |
 | `shared/` | Test cases both sides must pass |
 | `compose.yaml`, `deploy/` | Deployment and smoke test |
 | `.github/` | CI/CD and Dependabot |
@@ -50,6 +51,7 @@ npm test
 npm run build        # then: npm run preview
 npm run build:demo   # static Pages demo in app/test-results/demo
 npx playwright install chromium
+npx tsc -p e2e       # npm run build skips e2e/ type-checking
 npm run e2e          # starts its own server and a fake Jev
 ```
 
@@ -57,6 +59,7 @@ npm run e2e          # starts its own server and a fake Jev
 # from the repo root
 bash deploy/smoke.sh                               # builds and exercises the image
 python3 -I .github/scripts/check_pins.py           # actions pinned to commits
+python3 -B .github/scripts/test_check_pins.py
 python3 -B .github/scripts/test_check_sarif.py
 ```
 
