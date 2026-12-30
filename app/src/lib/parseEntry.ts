@@ -46,3 +46,10 @@ export function parseEntry(text: string): ParsedEntry | null {
     .join(' ')
   return normalize(item) ? { item, amount: found.amount } : null
 }
+
+const AMOUNT = /^(\d{1,3}(,\d{3})+|\d+)(\.\d+)?$|^\.\d+$/
+
+export function toAmount(text: string): number {
+  const folded = text.normalize('NFKC').trim()
+  return AMOUNT.test(folded) ? Number(folded.replaceAll(',', '')) : NaN
+}

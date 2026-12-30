@@ -26,6 +26,15 @@ export interface ItemMapping {
   updated_at: string
 }
 
+export interface SyncResponse {
+  cursor: number
+  server_id: string
+  full_resync: boolean
+  has_more: boolean
+  changes: { entries: Entry[]; item_mappings: ItemMapping[] }
+  categories: string[]
+}
+
 /** `dirty` is local only: 1 means the server has not seen this version. */
 export type StoredEntry = Entry & { dirty: 0 | 1 }
 export type StoredMapping = ItemMapping & { dirty: 0 | 1 }

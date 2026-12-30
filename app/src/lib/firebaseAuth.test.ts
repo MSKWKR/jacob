@@ -36,6 +36,21 @@ function mockFetch(handlers: Record<string, (body: unknown) => Response>) {
 }
 
 describe('firebaseAuth', () => {
+  it.each([new Error('private-key'), new DOMException('private-key', 'SecurityError')])(
+    'redacts unexpected Firebase transport errors',
+    async (failure) => {
+      mockFetch({
+        '/api/v1/auth-config': () =>
+          Response.json({ apiKey: 'test-key', authDomain: 'test.firebaseapp.com', projectId: 'test' }),
+        'accounts:signInWithPassword': () => { throw failure },
+      })
+      await expect(signIn('alice@example.com', 'secret')).rejects.toMatchObject({
+        kind: 'unreachable',
+        message: 'Could not reach Firebase Authentication.',
+      })
+    },
+  )
+
   it('signs up, sends verification email, and unlocks ledger after verification', async () => {
     let verified = false
     let verificationEmails = 0
@@ -176,6 +191,7 @@ describe('firebaseAuth', () => {
               cursor: 5,
               server_id: 'server-user-a',
               full_resync: false,
+              has_more: false,
               changes: {
                 entries: [
                   {

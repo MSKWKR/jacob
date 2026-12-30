@@ -12,26 +12,15 @@ from pathlib import Path
 from typing import NamedTuple
 
 import httpx
-from pydantic import SecretStr, ValidationError
 
 from jacob import jev
-from jacob.config import ConfigError, Settings, StorageSettings, load_categories
+from jacob.config import ConfigError, JevSettings, load_categories
 from jacob.models import MAX_ITEM
 
 CONCURRENCY = 5
 MAX_CALLS = 500
 THRESHOLDS = tuple(step / 100 for step in range(50, 100, 5))
 _HEADER = ["item", "expected_category"]
-
-
-class JevSettings(StorageSettings):
-    """What classification needs; unlike the server, no token or origin."""
-
-    openrouter_api_key: SecretStr = SecretStr("")
-    model: str = Settings.model_fields["model"]
-    decisions_url: str = Settings.model_fields["decisions_url"]
-    classify_timeout_seconds: float = Settings.model_fields["classify_timeout_seconds"]
-    categories_file: Path = Settings.model_fields["categories_file"]
 
 
 class Row(NamedTuple):
@@ -114,12 +103,9 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(message)s")
 
     try:
-        settings = JevSettings()
+        settings = JevSettings.load()
         categories = load_categories(settings.categories_file)
         rows = read_rows(args.file)
-    except ValidationError as exc:
-        fields = ", ".join(f"JACOB_{str(e['loc'][0]).upper()}" for e in exc.errors())
-        return _fail(f"Invalid configuration: {fields}")
     except (ConfigError, OSError, ValueError, csv.Error) as exc:
         return _fail(str(exc))
     if not settings.openrouter_api_key.get_secret_value():

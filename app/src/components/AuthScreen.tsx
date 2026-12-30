@@ -2,7 +2,6 @@ import { useState, type FormEvent } from 'react'
 import { ApiError } from '../lib/api'
 import {
   checkEmailVerified,
-  openDemoSession,
   resendVerificationEmail,
   sendPasswordReset,
   signIn,
@@ -12,6 +11,7 @@ import {
 import { t } from '../lib/locale'
 import { syncNow } from '../lib/sync'
 import { toFormError } from './errors'
+import { keepImeEnter } from './keepImeEnter'
 
 type Mode = 'signin' | 'signup' | 'reset'
 
@@ -26,7 +26,6 @@ function errorMessage(failure: unknown): string {
 }
 
 export function AuthScreen() {
-  const demo = import.meta.env.MODE === 'demo'
   const [mode, setMode] = useState<Mode>('signin')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -34,20 +33,6 @@ export function AuthScreen() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-
-  async function submitDemo(event: FormEvent) {
-    event.preventDefault()
-    setError('')
-    setBusy(true)
-    try {
-      await openDemoSession()
-      await syncNow()
-    } catch (failure) {
-      setError(errorMessage(failure))
-    } finally {
-      setBusy(false)
-    }
-  }
 
   async function submit(event: FormEvent) {
     event.preventDefault()
@@ -88,29 +73,6 @@ export function AuthScreen() {
     setNotice('')
   }
 
-  if (demo) {
-    return (
-      <main className="plate auth-plate">
-        <section aria-labelledby="auth-heading">
-          <h2 id="auth-heading">{t('Try JACOB Demo', '試用 JACOB 測試版')}</h2>
-          <p>{t('Try the app with sample expenses.', '使用範例支出試用記帳功能。')}</p>
-          {error && (
-            <p className="error" role="alert">
-              {error}
-            </p>
-          )}
-          <form onSubmit={submitDemo} noValidate>
-            <div className="actions">
-              <button type="submit" className="primary" disabled={busy}>
-                {t('Open demo', '開啟測試版')}
-              </button>
-            </div>
-          </form>
-        </section>
-      </main>
-    )
-  }
-
   const heading =
     mode === 'signup'
       ? t('Create an account', '建立帳號')
@@ -141,7 +103,7 @@ export function AuthScreen() {
           </p>
         </div>
 
-        <form onSubmit={submit} noValidate>
+        <form onKeyDown={keepImeEnter} onSubmit={submit} noValidate>
           <label className="field">
             <span>{t('Email', '電子郵件')}</span>
             <input

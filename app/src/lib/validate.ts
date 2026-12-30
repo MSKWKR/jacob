@@ -1,3 +1,4 @@
+import { UserError } from './userError'
 import { normalize } from './normalize'
 import type { Entry, ItemMapping } from './types'
 
@@ -11,7 +12,7 @@ const MAX_NORMALIZED_ITEM = MAX_ITEM * 18
 export type ValidationField = 'item' | 'amount' | 'occurred_on' | 'category' | 'payment_method'
 
 /** Thrown by the mutators in entries.ts. The message can be shown to the user. */
-export class ValidationError extends Error {
+export class ValidationError extends UserError {
   readonly field: ValidationField
 
   constructor(field: ValidationField, message: string) {

@@ -1,3 +1,4 @@
+import { UserError } from './userError'
 import { t } from './locale'
 
 export type ApiErrorKind =
@@ -10,7 +11,7 @@ export type ApiErrorKind =
   | 'server'
 
 /** Messages never include the token or the underlying fetch error, which can quote headers. */
-export class ApiError extends Error {
+export class ApiError extends UserError {
   readonly kind: ApiErrorKind
 
   constructor(kind: ApiErrorKind, message: string) {

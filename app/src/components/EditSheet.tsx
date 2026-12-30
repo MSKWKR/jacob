@@ -1,21 +1,15 @@
 import { t } from '../lib/locale'
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { deleteEntry, updateEntry, type EntryPatch } from '../lib/entries'
-import { prefersReducedMotion } from '../lib/motion'
+import { toAmount } from '../lib/parseEntry'
 import { requestSync } from '../lib/sync'
 import type { StoredEntry } from '../lib/types'
 import { CategorySelect } from './CategorySelect'
 import { toFormError, type FormError } from './errors'
+import { keepImeEnter } from './keepImeEnter'
 import { FieldError } from './FieldError'
 import { PaymentChips } from './PaymentChips'
-import { trackSheetViewport } from './sheetViewport'
-
-const AMOUNT = /^(\d{1,3}(,\d{3})+|\d+)(\.\d+)?$|^\.\d+$/
-
-function toAmount(text: string): number {
-  const folded = text.normalize('NFKC').trim()
-  return AMOUNT.test(folded) ? Number(folded.replaceAll(',', '')) : NaN
-}
+import { useSheet } from './useSheet'
 
 export function EditSheet({
   entry,
@@ -33,44 +27,9 @@ export function EditSheet({
   const [payment, setPayment] = useState(entry.payment_method)
   const [category, setCategory] = useState<string | null>(null)
   const [confirming, setConfirming] = useState(false)
-  const [closing, setClosing] = useState(false)
+  const { dialogProps, heading, requestClose } = useSheet(onClose)
   const [error, setError] = useState<FormError | null>(null)
-  const dialog = useRef<HTMLDialogElement>(null)
-  const heading = useRef<HTMLHeadingElement>(null)
   const busy = useRef(false)
-  const closeTimer = useRef<number | null>(null)
-
-  useEffect(
-    () => () => {
-      if (closeTimer.current !== null) window.clearTimeout(closeTimer.current)
-    },
-    [],
-  )
-
-  function requestClose() {
-    if (closing) return
-    if (prefersReducedMotion()) {
-      dialog.current?.close()
-      return
-    }
-    setClosing(true)
-    closeTimer.current = window.setTimeout(() => {
-      closeTimer.current = null
-      dialog.current?.close()
-    }, 170)
-  }
-
-  useLayoutEffect(() => {
-    const element = dialog.current!
-    element.showModal()
-    // Focusing a field instead would open the keyboard before anything is chosen.
-    heading.current?.focus({ preventScroll: true })
-    const stopTracking = trackSheetViewport(element)
-    return () => {
-      stopTracking()
-      element.close()
-    }
-  }, [])
 
   async function run(action: () => Promise<unknown>) {
     if (busy.current) return
@@ -109,23 +68,11 @@ export function EditSheet({
 
   return (
     <dialog
-      ref={dialog}
+      {...dialogProps}
       className="sheet edit-sheet"
-      data-closing={closing ? 'true' : undefined}
       aria-labelledby="sheet-title"
-      onCancel={(event) => {
-        event.preventDefault()
-        requestClose()
-      }}
-      onClick={(event) => {
-        if (event.target === dialog.current) requestClose()
-      }}
-      // The close event is queued; ignore one left over from a close that was followed by a reopen.
-      onClose={() => {
-        if (!dialog.current?.open) onClose()
-      }}
     >
-      <form onSubmit={save} noValidate>
+      <form onKeyDown={keepImeEnter} onSubmit={save} noValidate>
         <h2 id="sheet-title" ref={heading} tabIndex={-1}>
           {t('Edit entry', '編輯支出')}
         </h2>
@@ -135,11 +82,6 @@ export function EditSheet({
             type="text"
             value={item}
             onChange={(e) => setItem(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && (e.nativeEvent.isComposing || e.keyCode === 229)) {
-                e.preventDefault()
-              }
-            }}
             autoCapitalize="off"
             autoCorrect="off"
             autoComplete="off"
@@ -180,7 +122,7 @@ export function EditSheet({
           <button type="submit" className="primary">
             {t('Save', '儲存')}
           </button>
-          <button type="button" onClick={requestClose}>
+          <button type="button" onClick={() => requestClose()}>
             {t('Cancel', '取消')}
           </button>
         </div>

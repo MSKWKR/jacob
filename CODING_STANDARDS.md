@@ -4,9 +4,10 @@ Conventions for JACOB (`server/`, `app/`, `shared/`, and CI). For architecture, 
 
 ## Enforced by tooling (do not duplicate in review)
 
-Formatting, import order, basic lint, and static types are enforced in CI and should not be re-litigated in code review:
+The shared `.editorconfig` sets editor defaults (UTF-8, LF, 2 spaces, 4 for Python). CI checks Python formatting and import order with Ruff. Other file types have no general formatting check.
 
-- **Shared**: `.editorconfig` (UTF-8, LF, 2 spaces; 4 spaces for Python).
+The following automated checks run in CI.
+
 - **Server**: `ruff check` (`E`, `F`, `I`, `B`, `UP`, `S`), `ruff format --check` (line length 100, Python 3.12+), `pytest` (warnings treated as errors), `pip-audit`.
 - **App**: `eslint` (`recommended`, `typescript-eslint`, `react-hooks`), `tsc -b` (`strict`, `noUnusedLocals`, `noUnusedParameters`, `noFallthroughCasesInSwitch`, `verbatimModuleSyntax`), `tsc -p e2e`, `vitest`, `npm audit`.
 - **CI / Security**: `actionlint`, `.github/scripts/check_pins.py`, Gitleaks, CodeQL, Trivy.

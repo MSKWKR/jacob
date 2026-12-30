@@ -7,18 +7,21 @@
 #   sudo chmod 700 /mnt/Family/apps/jacob/db /mnt/Family/apps/jacob/backups
 # In Firebase Console: enable Authentication -> Sign-in method -> Email/Password.
 
+x-app: &app
+  # Replace the placeholder using the published image digest for your release.
+  image: mskwkr/jacob@sha256:REPLACE_WITH_PUBLISHED_DIGEST
+  restart: unless-stopped
+  user: "10001:10001"
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  mem_limit: 256m
+  pids_limit: 100
+
 services:
   jacob:
-    # Replace the placeholder using the published image digest for your release.
-    image: &jacob_image mskwkr/jacob@sha256:REPLACE_WITH_PUBLISHED_DIGEST
-    restart: unless-stopped
-    user: "10001:10001"
-    read_only: true
-    tmpfs: [/tmp]
-    cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
-    mem_limit: 256m
-    pids_limit: 100
+    <<: *app
     environment:
       TZ: Asia/Taipei
       # From Firebase Console -> Project settings -> Your apps (Web app).
@@ -30,7 +33,8 @@ services:
       JACOB_LEDGER_MAX_MIB: "64"
       # Optional. Add an OpenRouter key to enable Jev categorization and photo identification.
       JACOB_OPENROUTER_API_KEY: ""
-      JACOB_VISION_MODEL: "deepseek/deepseek-v4.1-flash-1214"
+      # Leave empty to use the vision model shipped with this release.
+      JACOB_VISION_MODEL: ""
       JACOB_CLASSIFY_DAILY_LIMIT: "50"
       JACOB_CLASSIFY_GLOBAL_DAILY_LIMIT: "200"
       JACOB_PHOTO_DAILY_LIMIT: "30"
@@ -42,16 +46,8 @@ services:
         bind: { create_host_path: false }
 
   backup:
-    image: *jacob_image
+    <<: *app
     command: ["python", "backup.py", "loop"]
-    restart: unless-stopped
-    user: "10001:10001"
-    read_only: true
-    tmpfs: [/tmp]
-    cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
-    mem_limit: 256m
-    pids_limit: 100
     network_mode: none
     healthcheck: { disable: true }
     environment:

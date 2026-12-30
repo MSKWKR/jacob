@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import defaultCategories from '../../../config/categories.json'
 import {
   commitCsvImport,
@@ -14,12 +14,11 @@ import {
   type SkipReason,
 } from '../lib/csvImport'
 import { categoryLabel, t } from '../lib/locale'
-import { prefersReducedMotion } from '../lib/motion'
 import { getCategories } from '../lib/settings'
 import type { PaymentMethod } from '../lib/types'
 import { toFormError } from './errors'
 import { formatAmount, PAYMENT_LABELS } from './format'
-import { trackSheetViewport } from './sheetViewport'
+import { useSheet } from './useSheet'
 
 const PREVIEW_LIMIT = 5
 
@@ -66,35 +65,8 @@ export function CsvImportSheet({
   const [categoryOverrides, setCategoryOverrides] = useState<Record<string, string | null>>({})
   const [paymentOverrides, setPaymentOverrides] = useState<Record<string, PaymentMethod | null>>({})
   const [busy, setBusy] = useState(false)
-  const [closing, setClosing] = useState(false)
+  const { dialogProps, heading, requestClose } = useSheet(onClose)
   const [error, setError] = useState('')
-  const dialog = useRef<HTMLDialogElement>(null)
-  const heading = useRef<HTMLHeadingElement>(null)
-  const closeTimer = useRef<number | null>(null)
-
-  useEffect(
-    () => () => {
-      if (closeTimer.current !== null) window.clearTimeout(closeTimer.current)
-    },
-    [],
-  )
-
-  function requestClose(afterClose?: () => void) {
-    if (closing) return
-    const finish = () => {
-      dialog.current?.close()
-      afterClose?.()
-    }
-    if (prefersReducedMotion()) {
-      finish()
-      return
-    }
-    setClosing(true)
-    closeTimer.current = window.setTimeout(() => {
-      closeTimer.current = null
-      finish()
-    }, 170)
-  }
 
   const initialColumns = useMemo(() => detectColumns(table.headers), [table.headers])
   const initialMissingRequired =
@@ -128,17 +100,6 @@ export function CsvImportSheet({
     })
     return () => {
       active = false
-    }
-  }, [])
-
-  useEffect(() => {
-    const element = dialog.current!
-    element.showModal()
-    heading.current?.focus()
-    const stopTracking = trackSheetViewport(element)
-    return () => {
-      stopTracking()
-      element.close()
     }
   }, [])
 
@@ -212,20 +173,9 @@ export function CsvImportSheet({
 
   return (
     <dialog
-      ref={dialog}
+      {...dialogProps}
       className="sheet"
-      data-closing={closing ? 'true' : undefined}
       aria-labelledby="csv-sheet-title"
-      onCancel={(event) => {
-        event.preventDefault()
-        requestClose()
-      }}
-      onClick={(event) => {
-        if (event.target === dialog.current) requestClose()
-      }}
-      onClose={() => {
-        if (!dialog.current?.open) onClose()
-      }}
     >
       <h2 id="csv-sheet-title" ref={heading} tabIndex={-1}>
         {t('Import CSV', '匯入 CSV')}

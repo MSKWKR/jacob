@@ -1,12 +1,12 @@
 """Classification order: stored mapping, then Jev."""
 
 from contextlib import closing
-from datetime import UTC, datetime
 
 import httpx
 from starlette.concurrency import run_in_threadpool
 
 from jacob import db, jev, sync
+from jacob.budget import reserve_daily_budget
 from jacob.config import Category, Settings
 from jacob.model_input import is_model_item
 from jacob.models import ClassifyRequest, ClassifyResponse, ItemMapping
@@ -32,7 +32,11 @@ async def classify(
     if not settings.openrouter_api_key.get_secret_value():
         return ClassifyResponse(status="pending")
 
-    if not await run_in_threadpool(_reserve_classification, settings):
+    limits = {
+        "global": settings.classify_global_daily_limit,
+        f"ledger:{settings.ledger}": settings.classify_daily_limit,
+    }
+    if not await run_in_threadpool(reserve_daily_budget, settings.ledger_root, limits):
         return ClassifyResponse(status="pending")
     # No connection or transaction is held across this network call.
     result = await jev.classify(
@@ -56,32 +60,6 @@ def _lookup(settings: Settings, item: str, names: set[str]) -> ClassifyResponse 
     with closing(db.connect(settings.db_path)) as conn:
         db.check_ledger(conn, settings.ledger)
         return _hit(sync.get_mapping(conn, item), names)
-
-
-def _reserve_classification(settings: Settings) -> bool:
-    day = datetime.now(UTC).date().isoformat()
-    limits = {
-        "global": settings.classify_global_daily_limit,
-        f"ledger:{settings.ledger}": settings.classify_daily_limit,
-    }
-    if not all(limits.values()):
-        return False
-    path = settings.ledger_root / ".classify-budget.db"
-    with closing(db.connect(path)) as conn, db.transaction(conn):
-        conn.execute(
-            "CREATE TABLE IF NOT EXISTS usage (scope TEXT PRIMARY KEY, day TEXT, count INTEGER)"
-        )
-        conn.execute("DELETE FROM usage WHERE day <> ?", (day,))
-        used = dict(
-            conn.execute("SELECT scope, count FROM usage WHERE scope IN (?, ?)", tuple(limits))
-        )
-        if any(used.get(scope, 0) >= limit for scope, limit in limits.items()):
-            return False
-        conn.executemany(
-            "INSERT OR REPLACE INTO usage (scope, day, count) VALUES (?, ?, ?)",
-            [(scope, day, used.get(scope, 0) + 1) for scope in limits],
-        )
-        return True
 
 
 def _store(

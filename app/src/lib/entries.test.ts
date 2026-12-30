@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { daysSinceBackup, getBackupStatus, isStale } from './backupStatus'
 import { db, setMeta } from './db'
 import { addEntry, deleteEntry, setCategory, updateEntry } from './entries'
-import { dirtyCount, entriesForMonth, needsReview, recentEntries } from './queries'
+import { dirtyCount, entriesForMonth, needsReview, recentEntries, summaryForMonth } from './queries'
 import { getCategories, getSettings, saveSettings } from './settings'
 import { resetDb } from './testing'
 import { ValidationError } from './validate'
@@ -13,6 +13,16 @@ const add = (item: string, occurred_on = '2026-03-10', amount = 10) =>
   addEntry({ item, amount, payment_method: 'cash', occurred_on })
 
 describe('entries', () => {
+  it('uses the synced category list for summaries without rewriting entries', async () => {
+    const entry = await add('Coffee')
+    await setCategory(entry.id, 'Cafe')
+    await setMeta('categories', ['Cafe'])
+    expect((await summaryForMonth('2026-03')).by_category[0].category).toBe('Cafe')
+    await setMeta('categories', ['Food'])
+    expect((await summaryForMonth('2026-03')).by_category[0].category).toBeNull()
+    expect((await db.entries.get(entry.id))?.category).toBe('Cafe')
+  })
+
   it('saves pending without a mapping and validates input', async () => {
     const entry = await add('Coffee')
     expect(entry).toMatchObject({ status: 'pending', category: null, dirty: 1, deleted: 0 })

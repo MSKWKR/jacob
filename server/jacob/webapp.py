@@ -4,12 +4,6 @@ from pathlib import Path
 
 from starlette.staticfiles import StaticFiles
 
-_HEADERS = {
-    "X-Content-Type-Options": "nosniff",
-    "X-Frame-Options": "DENY",
-    "Referrer-Policy": "no-referrer",
-}
-
 
 class WebApp(StaticFiles):
     """Static files that a phone always revalidates, except those with a hash in their name."""
@@ -23,5 +17,5 @@ class WebApp(StaticFiles):
         response.headers["Cache-Control"] = (
             "public, max-age=31536000, immutable" if hashed else "no-cache"
         )
-        response.headers.update(_HEADERS)
+        # Guard adds the security headers to static files and API responses alike.
         return response

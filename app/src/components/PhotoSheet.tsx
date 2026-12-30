@@ -1,23 +1,17 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { addEntry } from '../lib/entries'
 import { t } from '../lib/locale'
-import { prefersReducedMotion } from '../lib/motion'
 import type { PhotoState } from '../lib/photo'
 import { saveSettings } from '../lib/settings'
+import { toAmount } from '../lib/parseEntry'
 import { requestSync } from '../lib/sync'
 import type { PaymentMethod } from '../lib/types'
 import { toFormError, type FormError } from './errors'
+import { keepImeEnter } from './keepImeEnter'
 import { FieldError } from './FieldError'
 import { formatAmount } from './format'
 import { PaymentChips } from './PaymentChips'
-import { trackSheetViewport } from './sheetViewport'
-
-const AMOUNT = /^(\d{1,3}(,\d{3})+|\d+)(\.\d+)?$|^\.\d+$/
-
-function toAmount(text: string): number {
-  const folded = text.normalize('NFKC').trim()
-  return AMOUNT.test(folded) ? Number(folded.replaceAll(',', '')) : NaN
-}
+import { useSheet } from './useSheet'
 
 const PHOTO_MESSAGES: Record<PhotoState['status'], string> = {
   looking: t('Looking at photo…', '正在辨識照片…'),
@@ -52,25 +46,15 @@ export function PhotoSheet({
   const [amount, setAmount] = useState('')
   const [payment, setPayment] = useState<PaymentMethod | null>(initialPayment)
   const [date, setDate] = useState(initialDate)
-  const [closing, setClosing] = useState(false)
+  const { dialogProps, heading, requestClose } = useSheet(onClose)
   const [errorState, setErrorState] = useState<{ turn: number; value: FormError } | null>(null)
-  const dialog = useRef<HTMLDialogElement>(null)
-  const heading = useRef<HTMLHeadingElement>(null)
   const itemInput = useRef<HTMLInputElement>(null)
   const amountInput = useRef<HTMLInputElement>(null)
   const busy = useRef(false)
-  const closeTimer = useRef<number | null>(null)
 
   const edited = draftItem?.turn === turn
   const item = edited ? draftItem.value : photo.status === 'named' ? photo.name : ''
   const error = errorState?.turn === turn ? errorState.value : null
-
-  useEffect(
-    () => () => {
-      if (closeTimer.current !== null) window.clearTimeout(closeTimer.current)
-    },
-    [],
-  )
 
   useEffect(() => {
     if (photo.status === 'named' && !edited) {
@@ -82,30 +66,6 @@ export function PhotoSheet({
       itemInput.current?.focus()
     }
   }, [photo.status, turn, edited])
-
-  function requestClose() {
-    if (closing) return
-    if (prefersReducedMotion()) {
-      dialog.current?.close()
-      return
-    }
-    setClosing(true)
-    closeTimer.current = window.setTimeout(() => {
-      closeTimer.current = null
-      dialog.current?.close()
-    }, 170)
-  }
-
-  useLayoutEffect(() => {
-    const element = dialog.current!
-    element.showModal()
-    heading.current?.focus({ preventScroll: true })
-    const stopTracking = trackSheetViewport(element)
-    return () => {
-      stopTracking()
-      element.close()
-    }
-  }, [])
 
   async function submit(event: FormEvent) {
     event.preventDefault()
@@ -142,22 +102,11 @@ export function PhotoSheet({
 
   return (
     <dialog
-      ref={dialog}
+      {...dialogProps}
       className="sheet edit-sheet photo-sheet"
-      data-closing={closing ? 'true' : undefined}
       aria-labelledby="photo-sheet-title"
-      onCancel={(event) => {
-        event.preventDefault()
-        requestClose()
-      }}
-      onClick={(event) => {
-        if (event.target === dialog.current) requestClose()
-      }}
-      onClose={() => {
-        if (!dialog.current?.open) onClose()
-      }}
     >
-      <form onSubmit={submit} noValidate>
+      <form onKeyDown={keepImeEnter} onSubmit={submit} noValidate>
         <h2 id="photo-sheet-title" ref={heading} tabIndex={-1}>
           {t('Add from photo', '拍照記帳')}
         </h2>
@@ -186,11 +135,6 @@ export function PhotoSheet({
                 disabled={looking}
                 onChange={(e) => {
                   setDraftItem({ turn, value: e.target.value })
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && (e.nativeEvent.isComposing || e.keyCode === 229)) {
-                    e.preventDefault()
-                  }
                 }}
                 autoCapitalize="off"
                 autoCorrect="off"
@@ -238,7 +182,7 @@ export function PhotoSheet({
               {t('Retake', '再拍一次')}
             </button>
           )}
-          <button type="button" onClick={requestClose}>
+          <button type="button" onClick={() => requestClose()}>
             {t('Cancel', '取消')}
           </button>
         </div>

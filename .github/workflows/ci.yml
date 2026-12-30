@@ -74,7 +74,7 @@ jobs:
       - run: npm run build
       - run: npm run build:demo
       - run: npm audit --audit-level=moderate
-      - run: touch test-results/demo/.nojekyll
+      - run: test -f test-results/demo/.nojekyll
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pages-demo
@@ -211,10 +211,12 @@ jobs:
           persist-credentials: false
       - name: actionlint
         run: docker run --rm --network none -v "$PWD:/repo:ro" -w /repo "$ACTIONLINT_IMAGE" -color
-      - name: Actions are pinned to commits
+      - name: Check action commits and container digests
         run: python3 -I .github/scripts/check_pins.py
       - name: Script tests
-        run: python3 -B .github/scripts/test_check_sarif.py
+        run: |
+          python3 -B .github/scripts/test_check_pins.py
+          python3 -B .github/scripts/test_check_sarif.py
 
   gate:
     name: CI gate

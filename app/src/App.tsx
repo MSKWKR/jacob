@@ -1,16 +1,10 @@
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AuthScreen, VerifyEmailScreen } from './components/AuthScreen'
 import { Dashboard } from './components/Dashboard'
-import { Icon } from './components/Icon'
+import { AppHeader } from './components/AppHeader'
 import { SettingsView, type Persistence } from './components/SettingsView'
 import { SummaryView } from './components/SummaryView'
 import { TabBar, type Tab } from './components/TabBar'
-import { Wordmark } from './components/Wordmark'
 import { useCachedLiveQuery, warmQuery } from './components/useCachedLiveQuery'
 import { useIsMobile } from './components/useIsMobile'
 import { useSyncStatus } from './components/useSyncStatus'
@@ -18,12 +12,9 @@ import { useToday } from './components/useToday'
 import { useUpdateButton } from './components/useUpdateButton'
 import { getBackupStatus } from './lib/backupStatus'
 import { monthOf } from './lib/dates'
-import { changeLanguage, t } from './lib/locale'
-import { gsap, MOTION, prefersReducedMotion, useGSAP } from './lib/motion'
-import { dirtyCount, entriesForMonth, recentEntries } from './lib/queries'
-import { getCategories, getSettings } from './lib/settings'
-import { summarize } from './lib/summarize'
-import { getInitialTheme, setThemePreference, subscribeSystemTheme, type Theme } from './lib/theme'
+import { t } from './lib/locale'
+import { dirtyCount, recentEntries, summaryForMonth } from './lib/queries'
+import { getCategories, getSettings, isSignedIn } from './lib/settings'
 import { getSnapshot, syncNow, type SyncState } from './lib/sync'
 
 function shortStatus(state: SyncState): string {
@@ -60,9 +51,6 @@ export default function App() {
   // The entry box takes focus when the app opens on Entries, not on every return to the tab.
   const [opened, setOpened] = useState(() => readSavedTab() === 'entries')
   const scrollArea = useRef<HTMLDivElement>(null)
-  const [theme, setTheme] = useState<Theme>(getInitialTheme)
-  const themeIcon = useRef<SVGSVGElement>(null)
-  const themeToggled = useRef(false)
   const [persistence, setPersistence] = useState<Persistence>(() =>
     'storage' in navigator && 'persist' in navigator.storage ? 'checking' : 'unsupported',
   )
@@ -71,9 +59,7 @@ export default function App() {
   const backup = useCachedLiveQuery(`backup:${today}`, () => getBackupStatus(), [today])
   const settings = useCachedLiveQuery('settings', getSettings)
   const mountedTab = useRef(false)
-  const signedIn = Boolean(
-    settings?.ledger && settings.emailVerified && (settings.token || settings.refreshToken),
-  )
+  const signedIn = isSignedIn(settings)
   const pendingVerification = Boolean(
     settings &&
       !signedIn &&
@@ -119,11 +105,9 @@ export default function App() {
       warmQuery('categories', getCategories),
       warmQuery('dirtyCount', dirtyCount),
       warmQuery('latestEntry', async () => (await recentEntries(1)).entries[0] ?? null),
-      warmQuery(`summary:${currentMonth}`, async () => summarize(await entriesForMonth(currentMonth), currentMonth)),
+      warmQuery(`summary:${currentMonth}`, () => summaryForMonth(currentMonth)),
     ])
   }, [signedIn, today])
-
-  useEffect(() => subscribeSystemTheme(setTheme), [])
 
   useLayoutEffect(() => {
     if (!mountedTab.current) {
@@ -132,33 +116,6 @@ export default function App() {
     }
     scrollArea.current?.scrollTo(0, 0)
   }, [tab])
-
-  useGSAP(
-    () => {
-      if (!themeToggled.current || !themeIcon.current || prefersReducedMotion()) return
-      gsap.fromTo(
-        themeIcon.current,
-        { rotation: theme === 'dark' ? -45 : 45, scale: 0.78, opacity: 0.5 },
-        {
-          rotation: 0,
-          scale: 1,
-          opacity: 1,
-          duration: 0.24,
-          ease: MOTION.easeOut,
-          overwrite: 'auto',
-          clearProps: 'transform,opacity',
-        },
-      )
-    },
-    { dependencies: [theme] },
-  )
-
-  function toggleTheme() {
-    themeToggled.current = true
-    const next: Theme = theme === 'dark' ? 'light' : 'dark'
-    setThemePreference(next)
-    setTheme(next)
-  }
 
   function select(next: Tab) {
     if (next === tab) return
@@ -171,45 +128,16 @@ export default function App() {
     }
   }
 
-  const themeLabel =
-    theme === 'dark'
-      ? t('Switch to light mode', '切換為淺色模式')
-      : t('Switch to dark mode', '切換為深色模式')
-
   return (
     <>
-      <header>
-        <div className="identity">
-          <h1>
-            <span className="sr-only">JACOB</span>
-            <Wordmark />
-            {import.meta.env.MODE === 'demo' && <span className="demo-label">{t('Demo', '測試版')}</span>}
-          </h1>
-          <p role="status">{signedIn ? shortStatus(sync) : ''}</p>
-        </div>
-        {signedIn && !isMobile && <TabBar tab={tab} onSelect={select} />}
-        <div className="tools">
-          {!isMobile && updateButton}
-          <button type="button" onClick={changeLanguage}>
-            <Icon name="globe" />{t('繁體中文', 'English')}
-          </button>
-          <button
-            type="button"
-            className="icon-button"
-            aria-label={themeLabel}
-            title={themeLabel}
-            onClick={toggleTheme}
-          >
-            <svg ref={themeIcon} className="icon" viewBox="0 0 24 24" aria-hidden="true">
-              {theme === 'dark' ? (
-                <path d="M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4M19 5l-1.4 1.4M5 19l1.4-1.4M19 19l-1.4-1.4" />
-              ) : (
-                <path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10Z" />
-              )}
-            </svg>
-          </button>
-        </div>
-      </header>
+      <AppHeader
+        tab={tab}
+        select={select}
+        isMobile={isMobile}
+        updateButton={updateButton}
+        showTabs={signedIn}
+        status={signedIn ? shortStatus(sync) : ''}
+      />
       <div ref={scrollArea} className="app-scroll">
         {settings && !signedIn && (pendingVerification ? <VerifyEmailScreen email={settings.email!} /> : <AuthScreen />)}
         {settings && !signedIn && isMobile && updateButton}

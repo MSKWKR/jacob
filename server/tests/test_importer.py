@@ -1,5 +1,6 @@
 import asyncio
 import json
+import os
 import re
 import sqlite3
 import tomllib
@@ -9,8 +10,9 @@ import httpx
 import pytest
 import respx
 
-from jacob import db, importer, sync
-from jacob.importer import ImportConfig, ImportFailure, main
+from jacob import csv_parser, db, importer, sync
+from jacob.csv_parser import ImportConfig, ImportFailure
+from jacob.importer import main
 from jacob.models import Entry, ItemMapping
 from tests.conftest import DECISIONS_URL, OLD
 
@@ -58,6 +60,7 @@ def write_config(tmp_path, text: str):
 
 def rows(path, table="entries") -> list[dict]:
     with closing(db.connect(path)) as conn:
+        # Test callers supply only literal entries, item_mappings or meta table names.
         return [dict(row) for row in conn.execute(f"SELECT * FROM {table} ORDER BY rowid")]  # noqa: S608
 
 
@@ -91,92 +94,6 @@ def test_encodings_and_chinese_headers(tmp_path, db_path, jev, encoding):
     assert not jev.called
     for row in stored:
         Entry.model_validate({k: v for k, v in row.items() if k != "rev"})
-
-
-@pytest.mark.parametrize("delimiter", [",", ";", "\t"])
-def test_delimiters(delimiter):
-    text = delimiter.join(["date", "item", "amount"]) + "\n" + delimiter.join(["a", "b", "c"])
-    assert importer.read_table(text) == (["date", "item", "amount"], [(2, ["a", "b", "c"])])
-
-
-def test_summary_above_the_header_is_skipped():
-    text = (
-        "Export summary\nItem,Value\nExported at,2026-01-05\nExpense,2 bills\n\nBill details\n"
-        "Date,Category,Amount,Note\n2026-01-05 12:00:00,Food,90,bento\n2026-01-06,Food,35,tea\n"
-    )
-    headers, records = importer.read_table(text)
-    assert headers == ["Date", "Category", "Amount", "Note"]
-    assert [line for line, _ in records] == [8, 9]
-
-
-@pytest.mark.parametrize("day", ["2026-01-05", "05/01/2026"])
-def test_a_header_with_too_few_names_is_still_the_header(day):
-    headers, records = importer.read_table(f"date,item,amount\n{day},a,1,x\n{day},b,2,y\n")
-    assert headers == ["date", "item", "amount"]
-    assert len(records) == 2
-
-
-def test_line_numbers_follow_quoted_newlines():
-    _, records = importer.read_table('date,item,amount\nd,"two\nlines",1\n\nd,x,2\n')
-    assert [line for line, _ in records] == [2, 5]
-
-
-def test_broken_quoting_and_undecodable_input():
-    with pytest.raises(ImportFailure, match="Broken CSV"):
-        importer.read_table('date,item,amount\nd,"open,1\nd,x,2\n')
-    with pytest.raises(ImportFailure, match="--encoding"):
-        importer.decode(b"\xff\x00\x00")
-
-
-@pytest.mark.parametrize(
-    ("headers", "problem"),
-    [
-        (["when", "item", "amount"], "no column recognised"),
-        (["date", "item", "amount", "金額"], "several columns match"),
-    ],
-)
-def test_unresolved_columns_stop(headers, problem):
-    with pytest.raises(ImportFailure) as failure:
-        importer.resolve_columns(headers, importer.Columns())
-    message = str(failure.value)
-    assert problem in message and "Headers found" in message and "[columns]" in message
-
-
-def test_column_override_and_note_fallback():
-    assert importer.resolve_columns(["日期", "備註", "金額(元)"], importer.Columns())["item"] == 1
-    assert (
-        importer.resolve_columns(["日期", "項目", "備註", "金額"], importer.Columns())["item"] == 1
-    )
-    columns = importer.Columns(item="備註")
-    assert importer.resolve_columns(["日期", "項目", "備註", "金額"], columns)["item"] == 2
-
-
-@pytest.mark.parametrize(
-    ("value", "expected"),
-    [
-        ("90", 90.0),
-        ("NT$1,200", 1200.0),
-        ("-NT$1,200", -1200.0),
-        ("NT$-12.5", -12.5),
-        ("(350)", -350.0),
-        ("１，２００元", 1200.0),
-        ("12,5", None),
-        ("NaN", None),
-        ("inf", None),
-        ("1e3", None),
-        ("", None),
-    ],
-)
-def test_amounts(value, expected):
-    assert importer.parse_amount(value) == expected
-
-
-@pytest.mark.parametrize(
-    "value",
-    ["2026-01-05", "2026/1/5", "2026.1.5", "20260105", "2026年1月5日", "2026/1/5 下午 3:04"],
-)
-def test_year_first_dates(value):
-    assert importer.parse_date(value, []) == "2026-01-05"
 
 
 def test_ambiguous_date_is_refused_until_configured(tmp_path, db_path, capsys):
@@ -386,9 +303,38 @@ def test_config_from_environment_and_errors(tmp_path, db_path, monkeypatch, caps
     assert "typo" in capsys.readouterr().out
     with pytest.raises(ImportFailure, match="not one of"):
         config = ImportConfig(category_map={"x": "Nope"})
-        importer.parse_rows((["date", "item", "amount"], []), config, NAMES)
+        csv_parser.parse_rows((["date", "item", "amount"], []), config, NAMES)
 
 
 def test_example_config_is_accepted():
     example = importer.DEFAULT_CONFIG.with_name("import.example.toml")
-    assert importer.load_config(example, required=True) == ImportConfig()
+    assert csv_parser.load_config(example, required=True) == ImportConfig()
+
+
+def test_private_files_under_permissive_umask(tmp_path, db_path, jev):
+    source = write_csv(tmp_path, BASIC)
+    previous = os.umask(0o022)
+    try:
+        assert run(source) == 0
+        assert os.umask(0o022) == 0o022
+        assert db_path.stat().st_mode & 0o777 == 0o600
+        assert db_path.parent.stat().st_mode & 0o777 == 0o700
+    finally:
+        os.umask(previous)
+
+
+def test_dry_run_closes_corrupt_database(tmp_path, db_path, monkeypatch):
+    db_path.parent.mkdir()
+    db_path.write_bytes(b"invalid database")
+    connect = sqlite3.connect
+    opened = []
+
+    def track(*args, **kwargs):
+        conn = connect(*args, **kwargs)
+        opened.append(conn)
+        return conn
+
+    monkeypatch.setattr(sqlite3, "connect", track)
+    assert run(write_csv(tmp_path, BASIC), "--dry-run") == 1
+    with pytest.raises(sqlite3.ProgrammingError, match="closed"):
+        opened[0].execute("SELECT 1")

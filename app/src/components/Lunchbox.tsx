@@ -76,12 +76,12 @@ export function Lunchbox({ summary }: { summary: Summary | undefined }) {
         {groups.map(({ category, total }, i) => {
           const share = formatShare(total / summary!.total)
           const name = category === null ? t('Uncategorized', '未分類') : categoryLabel(category)
-          const style = category === null ? undefined : categoryStyle(category)
-          const key = category ?? '__uncategorized'
+          const key = category ?? ''
           return (
             <div key={key} data-key={key} className="compartment" style={place(rects[i])}>
               <div
-                className={style ? 'filling' : 'filling vacant'}
+                className={category === null ? 'filling vacant' : 'filling'}
+                style={categoryStyle(category)?.colors}
                 data-category={category ?? undefined}
               >
                 {category !== null && <CategoryIcon category={category} />}

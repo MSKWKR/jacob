@@ -2,18 +2,16 @@ import { useEffect, useRef, useState } from 'react'
 import { Dashboard } from '../components/Dashboard'
 import { ColorThemePicker } from '../components/ColorThemePicker'
 import { DataFiles } from '../components/DataFiles'
-import { Icon } from '../components/Icon'
+import { AppHeader } from '../components/AppHeader'
 import { SummaryView } from '../components/SummaryView'
 import { TabBar, type Tab } from '../components/TabBar'
-import { Wordmark } from '../components/Wordmark'
 import { useIsMobile } from '../components/useIsMobile'
 import { useToday } from '../components/useToday'
 import { useUpdateButton } from '../components/useUpdateButton'
 import { openDemoSession } from '../lib/firebaseAuth'
-import { changeLanguage, t } from '../lib/locale'
+import { t } from '../lib/locale'
 import { getSettings } from '../lib/settings'
 import { syncNow } from '../lib/sync'
-import { getInitialTheme, setThemePreference, subscribeSystemTheme } from '../lib/theme'
 
 // The demo build uses the in-browser API and its own IndexedDB. Seed only on first use.
 async function prepareDemo() {
@@ -52,7 +50,6 @@ function activeTab(): Tab {
 
 export default function DemoApp() {
   const [tab, setTab] = useState(activeTab)
-  const [theme, setTheme] = useState(getInitialTheme)
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const opening = useRef<Promise<void> | null>(null)
   const scrollArea = useRef<HTMLDivElement>(null)
@@ -64,7 +61,6 @@ export default function DemoApp() {
     opening.current ??= prepareDemo()
     opening.current.then(() => setStatus('ready'), () => setStatus('error'))
   }, [])
-  useEffect(() => subscribeSystemTheme(setTheme), [])
   useEffect(() => {
     function navigate() {
       setTab(activeTab())
@@ -78,35 +74,15 @@ export default function DemoApp() {
     if (next !== tab) location.hash = next
   }
 
-  const themeLabel = theme === 'dark'
-    ? t('Switch to light mode', '切換為淺色模式')
-    : t('Switch to dark mode', '切換為深色模式')
   return (
     <>
-      <header>
-        <div className="identity">
-          <h1>
-            <span className="sr-only">JACOB</span>
-            <Wordmark />
-            <span className="demo-label">{t('Demo', '測試版')}</span>
-          </h1>
-        </div>
-        {!isMobile && <TabBar tab={tab} onSelect={select} />}
-        <div className="tools">
-          {!isMobile && updateButton}
-          <button type="button" onClick={changeLanguage}>
-            <Icon name="globe" />{t('繁體中文', 'English')}
-          </button>
-          <button type="button" className="icon-button" aria-label={themeLabel} title={themeLabel}
-            onClick={() => {
-              const next = theme === 'dark' ? 'light' : 'dark'
-              setThemePreference(next)
-              setTheme(next)
-            }}>
-            <Icon name={theme === 'dark' ? 'sun' : 'moon'} />
-          </button>
-        </div>
-      </header>
+      <AppHeader
+        tab={tab}
+        select={select}
+        isMobile={isMobile}
+        updateButton={updateButton}
+        showTabs
+      />
       <div className="app-scroll" ref={scrollArea}>
         <main id="panel" role="tabpanel" aria-labelledby={`tab-${tab}`} aria-busy={status === 'loading'}>
           {status === 'error' && <div role="alert">

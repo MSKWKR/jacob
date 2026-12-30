@@ -1,6 +1,7 @@
 // Read helpers for useLiveQuery. They only read through Dexie, so live queries observe them.
 import { db } from './db'
-import { round2 } from './summarize'
+import { getCategories } from './settings'
+import { round2, summarize } from './summarize'
 import type { StoredEntry } from './types'
 
 export interface RecentEntries {
@@ -54,6 +55,11 @@ export async function entriesForMonth(month: string): Promise<StoredEntry[]> {
     .between(`${month}-01`, `${month}-31`, true, true)
     .filter(alive)
     .toArray()
+}
+
+export async function summaryForMonth(month: string) {
+  const [entries, categories] = await Promise.all([entriesForMonth(month), getCategories()])
+  return summarize(entries, month, categories)
 }
 
 /** Number of rows (entries and item mappings) the server has not received. */

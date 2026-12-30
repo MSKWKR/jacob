@@ -1,7 +1,7 @@
 import { ApiError, postBinary } from './api'
-import { getValidIdToken } from './firebaseAuth'
+import { withIdToken } from './firebaseAuth'
 import { locale } from './locale'
-import { getSettings } from './settings'
+import { getSettings, isSignedIn } from './settings'
 import { isRecord } from './validate'
 
 const MAX_SIDE = 512
@@ -50,37 +50,14 @@ export async function shrinkPhoto(file: Blob): Promise<Blob> {
 /** Sends a temporary resized JPEG to identify the main item. Neither side saves the photo. */
 export async function identifyPhoto(jpeg: Blob, signal?: AbortSignal): Promise<PhotoState> {
   const settings = await getSettings()
-  if (!settings.ledger || !settings.emailVerified || (!settings.token && !settings.refreshToken)) {
+  if (!isSignedIn(settings)) {
     return { status: 'unavailable' }
   }
   const path = `/api/v1/photo-identify?locale=${encodeURIComponent(locale)}`
   try {
-    const token = settings.refreshToken ? await getValidIdToken() : settings.token
-    let answer: unknown
-    try {
-      answer = await postBinary(
-        { token, ledger: settings.ledger },
-        path,
-        jpeg,
-        'image/jpeg',
-        TIMEOUT_MS,
-        signal,
-      )
-    } catch (error) {
-      if (error instanceof ApiError && error.kind === 'unauthorized' && settings.refreshToken) {
-        const refreshed = await getValidIdToken(true)
-        answer = await postBinary(
-          { token: refreshed, ledger: settings.ledger },
-          path,
-          jpeg,
-          'image/jpeg',
-          TIMEOUT_MS,
-          signal,
-        )
-      } else {
-        throw error
-      }
-    }
+    const answer = await withIdToken(settings, signal, (token) =>
+      postBinary({ token, ledger: settings.ledger }, path, jpeg, 'image/jpeg', TIMEOUT_MS, signal),
+    )
     if (isRecord(answer)) {
       const name = typeof answer.name === 'string' ? answer.name.trim() : ''
       if (answer.status === 'named' && name) return { status: 'named', name }

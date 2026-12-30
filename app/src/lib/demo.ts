@@ -1,7 +1,7 @@
 import categories from '../../../config/categories.json'
 import { localToday } from './dates'
 import { t } from './locale'
-import type { Entry, PaymentMethod } from './types'
+import type { Entry, PaymentMethod, SyncResponse } from './types'
 
 type Sample = [daysAgo: number, item: string, amount: number, category: string, method: PaymentMethod]
 
@@ -104,12 +104,13 @@ export function demoResponse(path: string, body: unknown): unknown {
         cursor: DEMO_SEED_CURSOR,
         server_id: 'demo',
         full_resync: false,
+        has_more: false,
         changes: {
           entries: since === null || since < DEMO_SEED_CURSOR ? sampleEntries() : [],
           item_mappings: [],
         },
         categories: categories.map(({ name }) => name),
-      }
+      } satisfies SyncResponse
     }
     case '/api/v1/classify':
       return { status: 'ok', category: 'Other', confidence: 0.5, source: 'jev' }

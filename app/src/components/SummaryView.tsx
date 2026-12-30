@@ -1,20 +1,12 @@
 import { categoryLabel, t } from '../lib/locale'
 import { useState } from 'react'
 import { monthOf } from '../lib/dates'
-import { entriesForMonth, recentEntries } from '../lib/queries'
-import { summarize } from '../lib/summarize'
+import { summaryForMonth, recentEntries } from '../lib/queries'
 import { CategoryTile } from './CategoryTile'
 import { formatAmount, formatMonth, formatShare, shiftMonth } from './format'
+import { Icon } from './Icon'
 import { Lunchbox } from './Lunchbox'
 import { useCachedLiveQuery } from './useCachedLiveQuery'
-
-function Chevron({ path }: { path: string }) {
-  return (
-    <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">
-      <path d={path} />
-    </svg>
-  )
-}
 
 export function SummaryView({ today }: { today: string }) {
   const [chosen, setChosen] = useState<string | null>(null)
@@ -27,7 +19,7 @@ export function SummaryView({ today }: { today: string }) {
   const latest = newest && monthOf(newest.occurred_on) > current ? newest.occurred_on : today
   const summary = useCachedLiveQuery(
     `summary:${month}`,
-    async () => summarize(await entriesForMonth(month), month),
+    () => summaryForMonth(month),
     [month],
   )
   // Dexie keeps the previous result while loading. Swap the date, figures and chart together.
@@ -43,7 +35,7 @@ export function SummaryView({ today }: { today: string }) {
       <div className="lid">
         <div className="months">
           <button type="button" aria-label={t('Previous month', '上個月')} onClick={() => go(-1)}>
-            <Chevron path="M14.5 5.5L8 12l6.5 6.5" />
+            <Icon name="previous" />
           </button>
           <h2 aria-live="polite">{formatMonth(displayedMonth)}</h2>
           <button
@@ -52,7 +44,7 @@ export function SummaryView({ today }: { today: string }) {
             disabled={month >= monthOf(latest)}
             onClick={() => go(1)}
           >
-            <Chevron path="M9.5 5.5L16 12l-6.5 6.5" />
+            <Icon name="next" />
           </button>
         </div>
         {summary && (

@@ -3,15 +3,13 @@
 import base64
 import json
 import logging
-from contextlib import closing
-from datetime import UTC, datetime
 
 import httpx
 import pyvips
 from pydantic import BaseModel, ConfigDict
 from starlette.concurrency import run_in_threadpool
 
-from jacob import db
+from jacob.budget import reserve_daily_budget
 from jacob.config import Settings
 from jacob.model_input import is_model_item
 from jacob.models import PhotoIdentifyResponse, PhotoLocale
@@ -123,7 +121,11 @@ async def identify(
     if not key:
         return PhotoIdentifyResponse(status="unavailable")
 
-    if not await run_in_threadpool(_reserve_photo, settings):
+    limits = {
+        "photo:global": settings.photo_global_daily_limit,
+        f"photo:ledger:{settings.ledger}": settings.photo_daily_limit,
+    }
+    if not await run_in_threadpool(reserve_daily_budget, settings.ledger_root, limits):
         log.warning("photo identification paused: daily limit reached")
         return PhotoIdentifyResponse(status="unavailable")
     name = await _ask(jpeg, locale, key=key, client=client, settings=settings)
@@ -131,32 +133,6 @@ async def identify(
     if name is None:
         return PhotoIdentifyResponse(status="unavailable")
     return PhotoIdentifyResponse(status="named" if name else "unsure", name=name)
-
-
-def _reserve_photo(settings: Settings) -> bool:
-    day = datetime.now(UTC).date().isoformat()
-    limits = {
-        "photo:global": settings.photo_global_daily_limit,
-        f"photo:ledger:{settings.ledger}": settings.photo_daily_limit,
-    }
-    if not all(limits.values()):
-        return False
-    path = settings.ledger_root / ".classify-budget.db"
-    with closing(db.connect(path)) as conn, db.transaction(conn):
-        conn.execute(
-            "CREATE TABLE IF NOT EXISTS usage (scope TEXT PRIMARY KEY, day TEXT, count INTEGER)"
-        )
-        conn.execute("DELETE FROM usage WHERE day <> ?", (day,))
-        used = dict(
-            conn.execute("SELECT scope, count FROM usage WHERE scope IN (?, ?)", tuple(limits))
-        )
-        if any(used.get(scope, 0) >= limit for scope, limit in limits.items()):
-            return False
-        conn.executemany(
-            "INSERT OR REPLACE INTO usage (scope, day, count) VALUES (?, ?, ?)",
-            [(scope, day, used.get(scope, 0) + 1) for scope in limits],
-        )
-        return True
 
 
 async def _ask(

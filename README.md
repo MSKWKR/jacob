@@ -66,5 +66,5 @@ Try [JACOB Demo](https://mskwkr.github.io/jacob-demo/). The site publishes from 
 [demo repository](https://github.com/MSKWKR/jacob-demo).
 
 Publish the contents of `app/test-results/demo/` or the CI `pages-demo` artifact to the demo repository.
-Include an empty `.nojekyll` file if publishing a local build from a branch. The demo opens with sample expenses,
+Both builds include an empty `.nojekyll` file. The demo opens with sample expenses,
 stores changes in the demo browser only, and uses an in-browser API stand-in. The production image is served by TrueNAS.
