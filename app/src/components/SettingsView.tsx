@@ -108,18 +108,12 @@ export function SettingsView({ persistence, today }: { persistence: Persistence;
           <SyncReport />
           <footer className="credits">
             <p>
-              {t(
-                'When AI is enabled, OpenRouter receives item names and amounts for categorization and resized photos for identification.',
-                '啟用 AI 時，系統會將品項和金額傳給 OpenRouter 進行分類，並傳送縮小後的照片進行辨識。',
-              )}
-            </p>
-            <p>
               {t('Powered by ', '由 TypeSafe 的決策模型 ')}<strong>Jev</strong>
               {t(', TypeSafe’s decision model', ' 提供技術支援')}
             </p>
             <p>
               {t('Made by ', '由 ')}<strong>MSKWKR</strong>{t('', ' 製作')}
-              <span className="copyright">v1.0.0</span>
+              <span className="copyright">v1.0.1</span>
               <span className="copyright">© {today.slice(0, 4)}</span>
             </p>
           </footer>

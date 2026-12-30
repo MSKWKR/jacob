@@ -52,3 +52,31 @@ test('summary totals match the server', async ({ page, server }) => {
     ),
   )
 })
+
+test('summary stacks the total and shows category icons when compartments have room', async ({ page, server }) => {
+  await openApp(page)
+  await connect(page, server)
+  await add(page, 'chicken bento 90')
+  await goTo(page, 'Summary')
+
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 900 })
+    const positions = await page.locator('.total > span').evaluateAll((spans) =>
+      spans.map((span) => {
+        const { top, bottom } = span.getBoundingClientRect()
+        return { top, bottom }
+      }),
+    )
+    expect(positions[0].bottom).toBeLessThanOrEqual(positions[1].top)
+  }
+
+  const compartment = page.locator('.compartment[data-key="Food"]')
+  const icon = compartment.locator('.icon')
+  for (const [width, height, visible] of [[30, 30, false], [70, 80, true], [160, 100, true]] as const) {
+    await compartment.evaluate((element, size) => {
+      Object.assign((element as HTMLElement).style, { width: `${size[0]}px`, height: `${size[1]}px` })
+    }, [width, height])
+    if (visible) await expect(icon).toBeVisible()
+    else await expect(icon).toBeHidden()
+  }
+})
