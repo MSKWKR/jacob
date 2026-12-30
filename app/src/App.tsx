@@ -4,7 +4,6 @@ import {
   useRef,
   useState,
 } from 'react'
-import { useRegisterSW } from 'virtual:pwa-register/react'
 import { AuthScreen, VerifyEmailScreen } from './components/AuthScreen'
 import { Dashboard } from './components/Dashboard'
 import { Icon } from './components/Icon'
@@ -16,6 +15,7 @@ import { useCachedLiveQuery, warmQuery } from './components/useCachedLiveQuery'
 import { useIsMobile } from './components/useIsMobile'
 import { useSyncStatus } from './components/useSyncStatus'
 import { useToday } from './components/useToday'
+import { useUpdateButton } from './components/useUpdateButton'
 import { getBackupStatus } from './lib/backupStatus'
 import { monthOf } from './lib/dates'
 import { changeLanguage, t } from './lib/locale'
@@ -82,10 +82,7 @@ export default function App() {
       (settings.token || settings.refreshToken),
   )
   const sync = useSyncStatus()
-  const {
-    needRefresh: [needRefresh],
-    updateServiceWorker,
-  } = useRegisterSW()
+  const updateButton = useUpdateButton(isMobile)
 
   useEffect(() => {
     if (!signedIn) return
@@ -192,11 +189,7 @@ export default function App() {
         </div>
         {signedIn && !isMobile && <TabBar tab={tab} onSelect={select} />}
         <div className="tools">
-          {needRefresh && (
-            <button type="button" onClick={() => void updateServiceWorker(true)}>
-              {t('Update ready', '更新已準備好')}
-            </button>
-          )}
+          {!isMobile && updateButton}
           <button type="button" onClick={changeLanguage}>
             <Icon name="globe" />{t('繁體中文', 'English')}
           </button>
@@ -219,6 +212,7 @@ export default function App() {
       </header>
       <div ref={scrollArea} className="app-scroll">
         {settings && !signedIn && (pendingVerification ? <VerifyEmailScreen email={settings.email!} /> : <AuthScreen />)}
+        {settings && !signedIn && isMobile && updateButton}
         {signedIn && (
           <main id="panel" role="tabpanel" aria-labelledby={`tab-${tab}`}>
             {backup?.stale && (
@@ -233,6 +227,7 @@ export default function App() {
               <Dashboard today={today} autoFocus={opened} onSummary={() => select('summary')} />
             )}
             {tab === 'summary' && <div className="overview"><SummaryView today={today} /></div>}
+            {tab === 'settings' && isMobile && updateButton}
             {tab === 'settings' && <SettingsView persistence={persistence} today={today} />}
           </main>
         )}

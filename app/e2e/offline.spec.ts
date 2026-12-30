@@ -2,6 +2,34 @@ import { readFile } from 'node:fs/promises'
 import { expect, test } from './fixtures'
 import { add, connect, deleteRow, goTo, openApp, openEntry, row, serviceWorkerReady } from './phone'
 
+test('a waiting update moves from the desktop banner to mobile Settings', async ({ page, server }) => {
+  // A distinct worker URL lets the app's normal registration install a waiting update.
+  await page.goto('/health')
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.register('/sw.js?previous')
+    await navigator.serviceWorker.ready
+  })
+  await openApp(page)
+  const update = page.getByRole('button', { name: 'Update ready' })
+  const bannerUpdate = page.getByRole('banner').locator(update)
+  const settingsUpdate = page.getByRole('tabpanel').locator(update)
+  await expect(update).toBeVisible()
+  await expect(bannerUpdate).toHaveCount(0)
+  await connect(page, server)
+  await expect(update).toHaveCount(0)
+  await goTo(page, 'Settings')
+  await expect(settingsUpdate).toBeVisible()
+
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await expect(bannerUpdate).toBeVisible()
+  await expect(update).toHaveCount(1)
+  await page.setViewportSize({ width: 320, height: 640 })
+  await expect(settingsUpdate).toBeVisible()
+  await Promise.all([page.waitForEvent('load'), settingsUpdate.click()])
+  await expect(page.getByRole('button', { name: 'Sync now' })).toBeVisible()
+  await expect(update).toHaveCount(0)
+})
+
 test('the app shell loads offline after pairing', async ({ page, context, server }) => {
   await openApp(page)
   await connect(page, server)

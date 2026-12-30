@@ -1274,6 +1274,16 @@ div.entry-row {
 
 /* Monthly report & preferences */
 
+.update-ready {
+  display: block;
+  width: 100%;
+  margin: 0 auto var(--space);
+}
+
+.auth-plate + .update-ready {
+  width: min(460px, 100% - 2 * var(--gutter));
+}
+
 .preferences,
 .overview {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1331,10 +1341,9 @@ div.entry-row {
 
 .total {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 0 12px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
 }
 
 .overview .total {
@@ -1342,7 +1351,6 @@ div.entry-row {
 }
 
 .total .num {
-  margin-left: auto;
   font-size: clamp(1.75rem, 11vw, 2.75rem);
   font-weight: 700;
   line-height: 1.1;
@@ -1382,7 +1390,10 @@ div.entry-row {
 .filling {
   display: flex;
   flex-direction: column;
-  justify-content: flex-end;
+  justify-content: center;
+  align-items: center;
+  gap: 2px;
+  text-align: center;
   width: 100%;
   height: 100%;
   padding: 0;
@@ -1417,44 +1428,49 @@ div.entry-row {
   .filling > .icon,
   .filling > .initial {
     display: block;
-    margin: auto;
   }
 }
 
 @container (min-width: 3.25rem) and (min-height: 4.5rem) {
-  .portion {
-    display: block;
-    padding-bottom: 6px;
-    font-size: min(1.5rem, 35cqw);
-    font-weight: 700;
-    text-align: center;
-  }
-}
-
-@container (min-width: 8.5rem) and (min-height: 4.5rem) {
-  .filling {
-    padding: 8px 10px;
+  .filling .icon {
+    width: 26px;
+    height: 26px;
   }
 
   .filling > .icon,
   .filling > .initial {
-    display: none;
+    margin-bottom: 3px;
   }
 
   .portion {
-    padding: 0;
-    text-align: left;
+    display: block;
+    font-size: min(1.5rem, 35cqw);
+    font-weight: 700;
   }
+}
 
-  .compartment:first-child .portion {
-    font-size: min(2.5rem, 40cqh);
-    letter-spacing: -0.02em;
+@container (min-width: 8.5rem) and (min-height: 6rem) {
+  .filling {
+    padding: 8px 10px;
   }
 
   .category-name {
     display: block;
+    max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+}
+
+@container (min-width: 8.5rem) and (min-height: 8rem) {
+  .filling .icon {
+    width: 32px;
+    height: 32px;
+  }
+
+  .compartment:first-child .portion {
+    font-size: 2.5rem;
+    letter-spacing: -0.02em;
   }
 }
 

@@ -52,3 +52,44 @@ test('summary totals match the server', async ({ page, server }) => {
     ),
   )
 })
+
+test('summary stacks the total and shows category icons when compartments have room', async ({ page, server }) => {
+  await openApp(page)
+  await connect(page, server)
+  await add(page, 'chicken bento 90')
+  await goTo(page, 'Summary')
+
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 900 })
+    const positions = await page.locator('.total > span').evaluateAll((spans) =>
+      spans.map((span) => {
+        const { top, bottom } = span.getBoundingClientRect()
+        return { top, bottom }
+      }),
+    )
+    expect(positions[0].bottom).toBeLessThanOrEqual(positions[1].top)
+  }
+
+  const compartment = page.locator('.compartment[data-key="Food"]')
+  const icon = compartment.locator('.icon')
+  await expect(icon).toBeVisible()
+  const portion = compartment.locator('.portion')
+  const resize = (width: number, height: number) =>
+    compartment.evaluate((element, size) => {
+      Object.assign(element.style, { width: `${size.width}px`, height: `${size.height}px` })
+    }, { width, height })
+
+  await resize(30, 30)
+  await expect(icon).toBeHidden()
+  await resize(48, 48)
+  await expect(icon).toBeVisible()
+  await expect(portion).toBeHidden()
+
+  for (const [width, height] of [[70, 80], [160, 100], [200, 300]]) {
+    await resize(width, height)
+    const symbol = (await icon.boundingBox())!
+    const share = (await portion.boundingBox())!
+    expect(symbol.x + symbol.width / 2).toBeCloseTo(share.x + share.width / 2, 0)
+    expect(share.y - symbol.y - symbol.height).toBeCloseTo(5, 0)
+  }
+})

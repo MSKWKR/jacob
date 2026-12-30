@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react'
-import { useRegisterSW } from 'virtual:pwa-register/react'
 import { Dashboard } from '../components/Dashboard'
 import { DataFiles } from '../components/DataFiles'
 import { Icon } from '../components/Icon'
@@ -8,6 +7,7 @@ import { TabBar, type Tab } from '../components/TabBar'
 import { Wordmark } from '../components/Wordmark'
 import { useIsMobile } from '../components/useIsMobile'
 import { useToday } from '../components/useToday'
+import { useUpdateButton } from '../components/useUpdateButton'
 import { openDemoSession } from '../lib/firebaseAuth'
 import { changeLanguage, t } from '../lib/locale'
 import { getSettings } from '../lib/settings'
@@ -54,7 +54,7 @@ export default function DemoApp() {
   const scrollArea = useRef<HTMLDivElement>(null)
   const isMobile = useIsMobile()
   const today = useToday()
-  const { needRefresh: [needRefresh], updateServiceWorker } = useRegisterSW()
+  const updateButton = useUpdateButton(isMobile)
 
   useEffect(() => {
     opening.current ??= prepareDemo()
@@ -89,11 +89,7 @@ export default function DemoApp() {
         </div>
         {!isMobile && <TabBar tab={tab} onSelect={select} />}
         <div className="tools">
-          {needRefresh && (
-            <button type="button" onClick={() => void updateServiceWorker(true)}>
-              {t('Update ready', '更新已準備好')}
-            </button>
-          )}
+          {!isMobile && updateButton}
           <button type="button" onClick={changeLanguage}>
             <Icon name="globe" />{t('繁體中文', 'English')}
           </button>
@@ -117,6 +113,7 @@ export default function DemoApp() {
             <>
               {tab === 'entries' && <Dashboard today={today} onSummary={() => select('summary')} />}
               {tab === 'summary' && <div className="overview"><SummaryView today={today} /></div>}
+              {tab === 'settings' && isMobile && updateButton}
               {tab === 'settings' && <Settings />}
             </>
           )}

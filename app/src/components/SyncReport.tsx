@@ -5,7 +5,7 @@ import { useSyncStatus } from './useSyncStatus'
 function report(state: SyncState) {
   if (state.status === 'idle') return null
   if (state.status === 'syncing') return <p>{t('Syncing…', '同步中…')}</p>
-  if (state.status === 'ok') return <p>{t('OK. Connected and synced.', '已連線並同步。')}</p>
+  if (state.status === 'ok') return <p>{t('Connected and synced.', '已連線並同步。')}</p>
   switch (state.error) {
     case 'not_configured':
       return <p>{t('Sign in to sync.', '請登入帳號以同步。')}</p>
