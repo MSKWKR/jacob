@@ -72,11 +72,24 @@ test('summary stacks the total and shows category icons when compartments have r
 
   const compartment = page.locator('.compartment[data-key="Food"]')
   const icon = compartment.locator('.icon')
-  for (const [width, height, visible] of [[30, 30, false], [70, 80, true], [160, 100, true]] as const) {
-    await compartment.evaluate((element, size) => {
-      Object.assign((element as HTMLElement).style, { width: `${size[0]}px`, height: `${size[1]}px` })
-    }, [width, height])
-    if (visible) await expect(icon).toBeVisible()
-    else await expect(icon).toBeHidden()
+  await expect(icon).toBeVisible()
+  const portion = compartment.locator('.portion')
+  const resize = (width: number, height: number) =>
+    compartment.evaluate((element, size) => {
+      Object.assign(element.style, { width: `${size.width}px`, height: `${size.height}px` })
+    }, { width, height })
+
+  await resize(30, 30)
+  await expect(icon).toBeHidden()
+  await resize(48, 48)
+  await expect(icon).toBeVisible()
+  await expect(portion).toBeHidden()
+
+  for (const [width, height] of [[70, 80], [160, 100], [200, 300]]) {
+    await resize(width, height)
+    const symbol = (await icon.boundingBox())!
+    const share = (await portion.boundingBox())!
+    expect(symbol.x + symbol.width / 2).toBeCloseTo(share.x + share.width / 2, 0)
+    expect(share.y - symbol.y - symbol.height).toBeCloseTo(5, 0)
   }
 })
