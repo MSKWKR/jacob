@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { daysSinceBackup, getBackupStatus, isStale } from './backupStatus'
 import { db, setMeta } from './db'
 import { addEntry, deleteEntry, setCategory, updateEntry } from './entries'
-import { dirtyCount, entriesForMonth, needsReview, recentEntries, summaryForMonth } from './queries'
+import { dirtyCount, entriesForMonth, needsReview, recentEntries, spendingOverview, summaryForMonth } from './queries'
 import { getCategories, getSettings, saveSettings } from './settings'
 import { resetDb } from './testing'
 import { ValidationError } from './validate'
@@ -133,6 +133,27 @@ describe('queries', () => {
     expect(page.entries[0].item).toBe('Tea')
     expect(page.dayTotals).toEqual({ '2026-03-10': 75 })
     expect(page.hasMore).toBe(true)
+  })
+
+  it('totals today and the matching previous-month period while ignoring deleted rows', async () => {
+    await add('Earlier prev', '2026-02-01', 100)
+    await add('On cutoff', '2026-02-15', 50.25)
+    await add('After cutoff', '2026-02-16', 999)
+    await deleteEntry((await add('Deleted prev', '2026-02-10', 400)).id)
+    await add('Earlier this month', '2026-03-01', 300)
+    await add('Today A', '2026-03-15', 0.1)
+    await add('Today B', '2026-03-15', 0.2)
+    await deleteEntry((await add('Deleted today', '2026-03-15', 80)).id)
+
+    expect(await spendingOverview('2026-03-15')).toEqual({
+      todayTotal: 0.3,
+      prevPeriodTotal: 150.25,
+    })
+    // Month-end clamps to the previous month's last day (Feb 28 includes Feb 16).
+    expect(await spendingOverview('2026-03-31')).toEqual({
+      todayTotal: 0,
+      prevPeriodTotal: 1149.25,
+    })
   })
 
   it('reads a month, the review list and the dirty count', async () => {

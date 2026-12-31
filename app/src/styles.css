@@ -619,23 +619,22 @@ h1 {
   overflow: hidden;
   width: 100%;
   min-height: 258px;
-  aspect-ratio: 3;
   border-radius: 20px;
   background: linear-gradient(115deg, var(--highlight), var(--base) 85%);
   box-shadow: inset 0 1px 1px var(--rim), inset 0 0 0 1px #6143000c;
   color: light-dark(#17382e, #f5fcf8);
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
-  padding-inline: 5%;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 22px 5% 20px;
 }
 
-/* Keep the text end light or dark while showing all four stops across the card. */
+/* Keep the text and quiet stat strip legible across all four gradient stops. */
 [data-color-theme] .spending-card {
   color: var(--ink);
   background:
-    linear-gradient(100deg, light-dark(#ffffffa6, #080812b8) 41%, transparent 78%),
+    linear-gradient(100deg, light-dark(#ffffffa6, #080812b8) 41%, light-dark(#ffffff90, #08081299) 78%),
     linear-gradient(115deg,
       light-dark(var(--tone-4), var(--tone-1)) 12%,
       light-dark(var(--tone-3), var(--tone-2)) 48%,
@@ -666,6 +665,18 @@ h1 {
   top: -42%;
 }
 
+.spending-hero {
+  width: 100%;
+}
+
+.spending-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
 .spending-card h2 {
   font-weight: 550;
   font-size: clamp(1rem, 3cqw, 1.375rem);
@@ -676,11 +687,11 @@ h1 {
   display: flex;
   align-items: baseline;
   gap: 0.14em;
-  margin: 0.06em 0 0.35em;
-  font-size: 9.6cqw;
+  margin: 0.1em 0 0;
+  font-size: clamp(2.125rem, 9.6cqw, 4.25rem);
   font-weight: 700;
   letter-spacing: -0.045em;
-  line-height: 1.1;
+  line-height: 1.08;
 }
 
 .spent span {
@@ -690,8 +701,64 @@ h1 {
 }
 
 .spent[data-long='true'] {
-  font-size: 7cqw;
-  margin-block: 0.3em 0.6em;
+  font-size: clamp(1.625rem, 7cqw, 3.125rem);
+  margin-top: 0.22em;
+}
+
+.spending-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 16px;
+  margin: 0;
+  padding-top: 14px;
+  border-top: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+}
+
+.spending-stats > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.spending-stats dt {
+  font-size: clamp(0.75rem, 2.2cqw, 0.875rem);
+  font-weight: 500;
+  opacity: 0.76;
+}
+
+.spending-stats dd {
+  margin: 0;
+  text-align: left;
+  white-space: normal;
+  font-size: clamp(0.9375rem, 3.1cqw, 1.1875rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.spending-delta {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.spending-delta .icon {
+  width: 1.05em;
+  height: 1.05em;
+  stroke-width: 3.1;
+  flex-shrink: 0;
+}
+
+@container (max-width: 340px) {
+  .spending-stats {
+    gap: 8px 10px;
+  }
+
+  .spending-stats dd {
+    font-size: 0.875rem;
+  }
 }
 
 .spending-card button {
@@ -1985,7 +2052,7 @@ div.entry-row {
 
   .spending-card {
     min-height: auto;
-    aspect-ratio: 2.8;
+    padding-block: 20px 18px;
   }
 }
 
@@ -2056,10 +2123,6 @@ div.entry-row {
     display: none;
   }
 
-  .spending-card {
-    aspect-ratio: 3;
-  }
-
   .entry-form {
     row-gap: 12px;
   }
@@ -2121,8 +2184,8 @@ div.entry-row {
   }
 
   .spending-card {
-    aspect-ratio: 2.6;
-    min-height: 132px;
+    gap: 14px;
+    padding-block: 16px 14px;
   }
 
   .entry-box {
@@ -2137,8 +2200,8 @@ div.entry-row {
 
   .spending-card button {
     font-size: 0.8125rem;
-    padding: 6px 10px;
-    min-height: 32px;
+    padding: 6px 12px;
+    min-height: 36px;
     gap: 4px;
   }
 
@@ -2147,8 +2210,12 @@ div.entry-row {
   }
 
   .spent {
-    font-size: 11cqw;
-    margin-block: 0.06em 0.25em;
+    font-size: clamp(2rem, 11cqw, 2.75rem);
+    margin-top: 0.08em;
+  }
+
+  .spending-stats {
+    padding-top: 12px;
   }
 
   .ledger {

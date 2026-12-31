@@ -19,6 +19,8 @@ const paths = {
   down: 'm6 9 6 6 6-6',
   previous: 'm15 6-6 6 6 6',
   arrow: 'M4 12h16m-6-6 6 6-6 6',
+  trendUp: 'M6.5 17.5 17.5 6.5M9 6.5h8.5V15',
+  trendDown: 'M6.5 6.5l11 11M17.5 9v8.5H9',
 }
 
 export function Icon({ name, ref }: { name: keyof typeof paths; ref?: Ref<SVGSVGElement> }) {
