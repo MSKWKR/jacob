@@ -15,6 +15,7 @@ Treat `PLAN.md`, `knowledge/original-plan.md`, and `handoff.md` as historical re
 ## Workflow
 
 - **Branches**: `main` is protected. Develop on a branch and merge through a pull request after `CI gate` passes.
+- **App versioning (`vX.Y.Z`)**: Tracked in `app/package.json` and `app/package-lock.json` (displayed in Settings). Bump on user-facing or functional changes and skip docs, CI, and dependency-only updates: increment `X` for breaking changes without backwards compatibility (e.g., schema changes or a rewrite in another language), `Y` for added features, and `Z` for fixes or tweaks. Increment only the target segment and keep lower segments as-is (e.g., `1.2.1` → `1.3.1`).
 - **Demo staging (`jacob-demo`)**: Stage and verify frontend and user-facing changes on the [`MSKWKR/jacob-demo`](https://github.com/MSKWKR/jacob-demo) GitHub Pages site (`https://mskwkr.github.io/jacob-demo/`) before shipping to production. Publish only the `--mode demo` build (`app/test-results/demo/` or CI's `pages-demo` artifact, including `.nojekyll`), keeping real spending data, Tailscale keys, and API keys off the demo repo.
 
 ## Verification
