@@ -1,15 +1,18 @@
 import { categoryLabel, t } from '../lib/locale'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { monthOf } from '../lib/dates'
+import { gsap, MOTION, prefersReducedMotion, useGSAP } from '../lib/motion'
 import { summaryForMonth, recentEntries } from '../lib/queries'
 import { CategoryTile } from './CategoryTile'
-import { formatAmount, formatMonth, formatShare, shiftMonth } from './format'
+import { formatAmount, formatMonth, formatShare, MIN_PICKER_YEAR, shiftMonth, yearMonth } from './format'
 import { Icon } from './Icon'
 import { Lunchbox } from './Lunchbox'
+import { MonthPickerSheet } from './MonthPickerSheet'
 import { useCachedLiveQuery } from './useCachedLiveQuery'
 
 export function SummaryView({ today }: { today: string }) {
   const [chosen, setChosen] = useState<string | null>(null)
+  const [picking, setPicking] = useState(false)
   const current = monthOf(today)
   const month = chosen ?? current
   const newest = useCachedLiveQuery(
@@ -17,6 +20,7 @@ export function SummaryView({ today }: { today: string }) {
     async () => (await recentEntries(1)).entries[0] ?? null,
   )
   const latest = newest && monthOf(newest.occurred_on) > current ? newest.occurred_on : today
+  const latestMonth = monthOf(latest)
   const summary = useCachedLiveQuery(
     `summary:${month}`,
     () => summaryForMonth(month),
@@ -24,24 +28,65 @@ export function SummaryView({ today }: { today: string }) {
   )
   // Dexie keeps the previous result while loading. Swap the date, figures and chart together.
   const displayedMonth = summary?.month ?? month
+  const lid = useRef<HTMLDivElement>(null)
+  const previousMonth = useRef(summary?.month)
+
+  useGSAP(
+    () => {
+      const previous = previousMonth.current
+      previousMonth.current = summary?.month
+      if (!previous || !summary || previous === summary.month || prefersReducedMotion()) return
+      if (document.activeElement?.matches('.months button:focus-visible')) return
+
+      gsap.from('.total', {
+        opacity: 0.45,
+        duration: 0.18,
+        ease: MOTION.easeOut,
+        clearProps: 'opacity',
+      })
+    },
+    { scope: lid, dependencies: [summary?.month], revertOnUpdate: true },
+  )
+
+  const pick = (next: string) => {
+    setChosen(next === current ? null : next)
+  }
 
   const go = (by: number) => {
-    const next = shiftMonth(month, by)
-    setChosen(next === current ? null : next)
+    pick(shiftMonth(month, by))
   }
 
   return (
     <>
-      <div className="lid">
+      <div ref={lid} className="lid">
         <div className="months">
-          <button type="button" aria-label={t('Previous month', '上個月')} onClick={() => go(-1)}>
+          <button
+            type="button"
+            aria-label={t('Previous month', '上個月')}
+            disabled={month <= yearMonth(MIN_PICKER_YEAR, 1)}
+            onClick={() => go(-1)}
+          >
             <Icon name="previous" />
           </button>
-          <h2 aria-live="polite">{formatMonth(displayedMonth)}</h2>
+          <h2 aria-live="polite">
+            <button
+              type="button"
+              className="month-trigger"
+              aria-haspopup="dialog"
+              aria-expanded={picking}
+              aria-label={t(
+                `${formatMonth(displayedMonth)}, choose month or year`,
+                `${formatMonth(displayedMonth)}，選擇月份或年份`,
+              )}
+              onClick={() => setPicking(true)}
+            >
+              {formatMonth(displayedMonth)}
+            </button>
+          </h2>
           <button
             type="button"
             aria-label={t('Next month', '下個月')}
-            disabled={month >= monthOf(latest)}
+            disabled={month >= latestMonth}
             onClick={() => go(1)}
           >
             <Icon name="next" />
@@ -85,6 +130,15 @@ export function SummaryView({ today }: { today: string }) {
           </ul>
         )}
       </div>
+      {picking && (
+        <MonthPickerSheet
+          selected={month}
+          current={current}
+          latest={latestMonth}
+          onSelect={pick}
+          onClose={() => setPicking(false)}
+        />
+      )}
     </>
   )
 }

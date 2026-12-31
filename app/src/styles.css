@@ -1411,26 +1411,46 @@ div.entry-row {
 .months h2 {
   margin: 0;
   font-size: 1.375rem;
+  min-width: 0;
 }
 
-.months button {
+.months > button {
   display: grid;
   place-items: center;
+  flex: none;
   padding: 0;
   background: transparent;
 }
 
-.months button:active:not(:disabled) {
+.months > button:active:not(:disabled) {
   transform: scale(0.92);
   background: var(--lid-active);
 }
 
-.months button:first-child {
+.months > button:first-child {
   margin-left: -12px;
 }
 
-.months button:last-child {
+.months > button:last-child {
   margin-right: -12px;
+}
+
+.month-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  padding: 6px 12px;
+  font: inherit;
+  letter-spacing: inherit;
+  line-height: inherit;
+  background: transparent;
+  border-radius: 11px;
+}
+
+.month-trigger:active:not(:disabled) {
+  transform: scale(0.97);
+  background: var(--lid-active);
 }
 
 .total {
@@ -1859,6 +1879,150 @@ div.entry-row {
   font-size: 1.5rem;
 }
 
+.month-picker {
+  width: min(23rem, 100% - 16px);
+}
+
+.month-picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.month-picker-head .icon-button {
+  margin-right: -8px;
+  color: var(--muted);
+}
+
+.month-picker-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.month-picker-nav > button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  padding: 0;
+  background: transparent;
+}
+
+.month-picker-nav > button:active:not(:disabled) {
+  transform: scale(0.92);
+  background: var(--field-active);
+}
+
+.month-picker-nav > .month-picker-year {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px 10px 6px 14px;
+  font-size: 1.125rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  background: transparent;
+}
+
+.month-picker-nav > .month-picker-year[aria-expanded='true'] {
+  background: var(--selected);
+  color: var(--on-selected);
+}
+
+.month-picker-year .icon {
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+  transition:
+    transform var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) ease;
+}
+
+.month-picker-year[aria-expanded='true'] .icon {
+  color: currentColor;
+  transform: rotate(180deg);
+}
+
+.month-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.month-picker-cell {
+  display: grid;
+  place-items: center;
+  min-height: 48px;
+  padding: 8px 6px;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  background: var(--field);
+  border: 1px solid transparent;
+  border-radius: 11px;
+}
+
+.month-picker-cell[data-current='true'] {
+  background: var(--selected);
+  color: var(--on-selected);
+  border-color: var(--selected-edge);
+}
+
+.month-picker-cell[aria-pressed='true'] {
+  background: var(--action);
+  color: var(--on-action);
+  border-color: transparent;
+}
+
+.month-picker-cell[aria-pressed='true']:active:not(:disabled) {
+  background: var(--action-hover);
+}
+
+.month-picker-footer-wrap {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  transition:
+    grid-template-rows var(--duration-ui) var(--ease-out),
+    opacity var(--duration-ui) ease,
+    visibility 0s;
+}
+
+.month-picker-footer-wrap[data-open='false'] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    grid-template-rows var(--duration-ui) var(--ease-out),
+    opacity var(--duration-fast) ease,
+    visibility 0s linear var(--duration-ui);
+}
+
+.month-picker-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.month-picker-footer > button {
+  margin-top: 16px;
+}
+
+@media (forced-colors: active) {
+  .month-picker-cell[aria-pressed='true'] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
 .photo-summary {
   display: flex;
   align-items: center;
@@ -1993,13 +2157,19 @@ div.entry-row {
 
   .tools button:hover:not(:disabled),
   .voice-input button:hover:not(:disabled),
-  .months button:hover:not(:disabled) {
+  .months button:hover:not(:disabled),
+  .month-picker-nav > button:not([aria-expanded='true']):hover:not(:disabled) {
     background: var(--field);
   }
 
   .voice-input button[aria-pressed='true']:hover:not(:disabled),
-  button.primary:hover:not(:disabled) {
+  button.primary:hover:not(:disabled),
+  .month-picker-cell[aria-pressed='true']:hover:not(:disabled) {
     background: var(--action-hover);
+  }
+
+  .month-picker-cell[data-current='true']:not([aria-pressed='true']):hover:not(:disabled) {
+    background: var(--selected);
   }
 
   button.quiet:hover:not(:disabled) {
@@ -2359,6 +2529,7 @@ div.entry-row {
   .icon-button,
   .date-field,
   .tabs .icon,
+  .month-picker-year .icon,
   input[type='file']::file-selector-button {
     transition-property: background-color, color, opacity;
   }
@@ -2366,6 +2537,7 @@ div.entry-row {
   button:active:not(:disabled),
   .icon-button:active:not(:disabled),
   .months button:active:not(:disabled),
+  .month-picker-nav > button:active:not(:disabled),
   button.entry-row:active:not(:disabled),
   .date-field:active,
   .tabs button:active:not(:disabled) .icon,
@@ -2383,6 +2555,11 @@ div.entry-row {
   .confirm-reveal {
     transform: none;
     transition-property: opacity;
+  }
+
+  .month-picker-footer-wrap,
+  .month-picker-footer-wrap[data-open='false'] {
+    transition: opacity var(--duration-fast) ease;
   }
 
   @starting-style {
