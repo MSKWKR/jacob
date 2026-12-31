@@ -19,8 +19,8 @@ export async function warmQuery<T>(key: string, querier: () => Promise<T> | T): 
 }
 
 /**
- * Like useLiveQuery, but seeds the initial render from the last known value for `key`
- * so remounting a tab never flashes an empty first frame before IndexedDB resolves.
+ * Like useLiveQuery, but serves the cached value for `key` immediately on both initial mount
+ * and key changes so tab switches and month swipes never flash stale or empty frames.
  */
 export function useCachedLiveQuery<T>(
   key: string,
@@ -28,15 +28,16 @@ export function useCachedLiveQuery<T>(
   deps: unknown[] = [],
   fallback?: T,
 ): T | undefined {
-  const initial = (cache.has(key) ? cache.get(key) : fallback) as T | undefined
-  return useLiveQuery(
+  const live = useLiveQuery(
     async () => {
       const epoch = getSessionEpoch()
       const result = await querier()
       if (epoch === getSessionEpoch()) cache.set(key, result)
-      return result
+      return { key, result }
     },
     [key, ...deps],
-    initial,
   )
+  if (live && live.key === key) return live.result
+  if (cache.has(key)) return cache.get(key) as T
+  return live ? live.result : fallback
 }

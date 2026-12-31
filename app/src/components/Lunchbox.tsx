@@ -34,7 +34,13 @@ function place({ x, y, width, height }: Rect) {
 }
 
 /** The month as a packed lunchbox: each category's compartment is as large as its share. */
-export function Lunchbox({ summary }: { summary: Summary | undefined }) {
+export function Lunchbox({
+  summary,
+  animate = true,
+}: {
+  summary: Summary | undefined
+  animate?: boolean
+}) {
   const inside = useRef<HTMLDivElement>(null)
   const previousMonth = useRef(summary?.month)
   const groups = summary?.by_category ?? []
@@ -48,8 +54,8 @@ export function Lunchbox({ summary }: { summary: Summary | undefined }) {
     () => {
       const previous = previousMonth.current
       previousMonth.current = summary?.month
-      if (!previous || !summary || previous === summary.month || prefersReducedMotion()) return
-      if (document.activeElement?.matches('.months button:focus-visible')) return
+      if (!animate || !previous || !summary || previous === summary.month || prefersReducedMotion()) return
+      if (document.activeElement?.matches('.months button:focus-visible, .month-nav:focus-visible')) return
 
       // Categories can trade places or disappear. Keep every tile inside its new bounds.
       gsap.from('.compartment', {
@@ -60,7 +66,7 @@ export function Lunchbox({ summary }: { summary: Summary | undefined }) {
         clearProps: 'transform,opacity',
       })
     },
-    { scope: inside, dependencies: [summary?.month], revertOnUpdate: true },
+    { scope: inside, dependencies: [summary?.month, animate], revertOnUpdate: true },
   )
 
   // Hidden from screen readers: the list below it gives the same split with exact amounts.

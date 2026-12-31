@@ -1401,38 +1401,120 @@ div.entry-row {
   list-style: disc;
 }
 
-.months {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+.summary-lid {
+  position: relative;
 }
 
-.months h2 {
-  margin: 0;
-  font-size: 1.375rem;
-  min-width: 0;
+/* Soft edge shields keep the sliding month title from clashing with the anchored arrows. */
+.summary-lid::before,
+.summary-lid::after {
+  content: '';
+  position: absolute;
+  top: var(--space);
+  width: calc(var(--space) + 38px);
+  height: 44px;
+  pointer-events: none;
+  z-index: 2;
 }
 
-.months > button {
+.summary-lid::before {
+  left: 0;
+  border-top-left-radius: 18px;
+  background: linear-gradient(to right, var(--rice) calc(var(--space) + 24px), transparent);
+}
+
+.summary-lid::after {
+  right: 0;
+  border-top-right-radius: 18px;
+  background: linear-gradient(to left, var(--rice) calc(var(--space) + 24px), transparent);
+}
+
+.month-nav {
+  position: absolute;
+  top: var(--space);
+  z-index: 3;
   display: grid;
   place-items: center;
-  flex: none;
   padding: 0;
   background: transparent;
 }
 
-.months > button:active:not(:disabled) {
+.month-nav:active:not(:disabled) {
   transform: scale(0.92);
   background: var(--lid-active);
 }
 
-.months > button:first-child {
-  margin-left: -12px;
+.month-nav-prev {
+  left: calc(var(--space) - 12px);
 }
 
-.months > button:last-child {
-  margin-right: -12px;
+.month-nav-next {
+  right: calc(var(--space) - 12px);
+}
+
+.summary-viewport {
+  margin-inline: calc(-1 * var(--space));
+  overflow-x: clip;
+  overflow-y: visible;
+  touch-action: pan-y;
+}
+
+.summary-viewport[data-dragging='true'] {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.summary-track {
+  position: relative;
+  width: 100%;
+  will-change: transform;
+}
+
+.summary-slide {
+  width: 100%;
+  padding-inline: var(--space);
+}
+
+.summary-slide-slot {
+  position: absolute;
+  top: 0;
+  width: 100%;
+  pointer-events: none;
+}
+
+.summary-slide-slot-prev {
+  left: -100%;
+}
+
+.summary-slide-slot-next {
+  left: 100%;
+}
+
+.summary-month-head {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding-inline: 36px;
+}
+
+.summary-month-head h2,
+.summary-month-preview {
+  margin: 0;
+  font-size: 1.375rem;
+  font-weight: 700;
+  line-height: 1.35;
+  min-width: 0;
+}
+
+.summary-month-preview {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  max-width: 100%;
+  padding: 6px 12px;
+  letter-spacing: inherit;
 }
 
 .month-trigger {
@@ -1453,25 +1535,29 @@ div.entry-row {
   background: var(--lid-active);
 }
 
-.total {
+.total,
+.summary-preview-total {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 4px;
 }
 
-.overview .total {
+.overview .total,
+.overview .summary-preview-total {
   margin: 16px 0 20px;
 }
 
-.total .num {
+.total .num,
+.summary-preview-total .num {
   font-size: clamp(1.75rem, 11vw, 2.75rem);
   font-weight: 700;
   line-height: 1.1;
   letter-spacing: -0.02em;
 }
 
-.overview .total .num {
+.overview .total .num,
+.overview .summary-preview-total .num {
   max-width: 100%;
   white-space: normal;
 }
@@ -2157,9 +2243,19 @@ div.entry-row {
 
   .tools button:hover:not(:disabled),
   .voice-input button:hover:not(:disabled),
-  .months button:hover:not(:disabled),
+  .month-nav:hover:not(:disabled),
+  .month-trigger:hover:not(:disabled),
   .month-picker-nav > button:not([aria-expanded='true']):hover:not(:disabled) {
     background: var(--field);
+  }
+
+  .summary-viewport[data-swipeable='true'] {
+    cursor: grab;
+  }
+
+  .summary-viewport[data-dragging='true'],
+  .summary-viewport[data-dragging='true'] * {
+    cursor: grabbing;
   }
 
   .voice-input button[aria-pressed='true']:hover:not(:disabled),
@@ -2340,7 +2436,8 @@ div.entry-row {
 
   h2,
   .lid .hero-label,
-  .lid h2 {
+  .lid h2,
+  .summary-month-preview {
     font-size: 1.1875rem;
   }
 
@@ -2536,7 +2633,8 @@ div.entry-row {
 
   button:active:not(:disabled),
   .icon-button:active:not(:disabled),
-  .months button:active:not(:disabled),
+  .month-nav:active:not(:disabled),
+  .month-trigger:active:not(:disabled),
   .month-picker-nav > button:active:not(:disabled),
   button.entry-row:active:not(:disabled),
   .date-field:active,

@@ -11,7 +11,7 @@ import { useSyncStatus } from './components/useSyncStatus'
 import { useToday } from './components/useToday'
 import { useUpdateButton } from './components/useUpdateButton'
 import { getBackupStatus } from './lib/backupStatus'
-import { monthOf } from './lib/dates'
+import { monthOf, previousMonth } from './lib/dates'
 import { t } from './lib/locale'
 import { dirtyCount, recentEntries, summaryForMonth } from './lib/queries'
 import { getCategories, getSettings, isSignedIn } from './lib/settings'
@@ -100,12 +100,14 @@ export default function App() {
   useEffect(() => {
     if (!signedIn) return
     const currentMonth = monthOf(today)
+    const lastMonth = previousMonth(currentMonth)
     void Promise.all([
       warmQuery('recent:20::', () => recentEntries(20)),
       warmQuery('categories', getCategories),
       warmQuery('dirtyCount', dirtyCount),
       warmQuery('latestEntry', async () => (await recentEntries(1)).entries[0] ?? null),
       warmQuery(`summary:${currentMonth}`, () => summaryForMonth(currentMonth)),
+      warmQuery(`summary:${lastMonth}`, () => summaryForMonth(lastMonth)),
     ])
   }, [signedIn, today])
 
