@@ -151,3 +151,81 @@ test('the spending card shows offline today, daily average, and previous-month p
   await card.getByRole('button', { name: 'View summary' }).click()
   await expect(page.locator('.total .num')).toHaveText('NT$100')
 })
+
+test('summary month heading opens a month and year picker to jump further back', async ({ page, server }) => {
+  await openApp(page)
+  await connect(page, server)
+
+  const current = today()
+  const currentYear = Number(current.slice(0, 4))
+  const currentMonthNum = Number(current.slice(5, 7))
+  const twoYearsAgo = currentYear - 2
+  const fourteenYearsAgo = currentYear - 14
+  const formatLong = (year: number, monthNum: number) =>
+    new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric' }).format(
+      new Date(year, monthNum - 1, 1),
+    )
+
+  await add(page, 'Current lunch 150')
+  await page.getByLabel('Date', { exact: true }).fill(`${twoYearsAgo}-03-15`)
+  await add(page, 'Past dinner 420')
+  await page.getByLabel('Date', { exact: true }).fill(`${fourteenYearsAgo}-11-10`)
+  await add(page, 'Archive ticket 880')
+
+  await goTo(page, 'Summary')
+  const trigger = page.locator('.month-trigger')
+  await expect(trigger).toContainText(formatLong(currentYear, currentMonthNum))
+  await expect(page.locator('.total .num')).toHaveText('NT$150')
+
+  // Open picker and verify future months and Next year are disabled at the latest year.
+  await trigger.click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByRole('heading', { name: 'Select month' })).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Next year' })).toBeDisabled()
+  if (currentMonthNum < 12) {
+    await expect(
+      dialog.getByRole('button', { name: formatLong(currentYear, currentMonthNum + 1) }),
+    ).toBeDisabled()
+  }
+
+  // Switch to the year grid, jump 2 years back, and pick March (sheet stays open until Done).
+  await dialog.locator('.month-picker-year').click()
+  await expect(dialog.getByRole('heading', { name: 'Select year' })).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'This month' })).toBeHidden()
+  await dialog.getByRole('button', { name: String(twoYearsAgo), exact: true }).click()
+  await expect(dialog.getByRole('heading', { name: 'Select month' })).toBeVisible()
+  const marchCell = dialog.getByRole('button', { name: formatLong(twoYearsAgo, 3) })
+  await marchCell.click()
+  await expect(dialog).toBeVisible()
+  await expect(marchCell).toHaveAttribute('aria-pressed', 'true')
+  await dialog.getByRole('button', { name: 'Done' }).click()
+
+  await expect(dialog).toBeHidden()
+  await expect(trigger).toContainText(formatLong(twoYearsAgo, 3))
+  await expect(page.locator('.total .num')).toHaveText('NT$420')
+
+  // Re-open, page to earlier years, and jump 14 years back to November.
+  await trigger.click()
+  await expect(dialog).toBeVisible()
+  await dialog.locator('.month-picker-year').click()
+  await dialog.getByRole('button', { name: 'Earlier years' }).click()
+  await dialog.getByRole('button', { name: String(fourteenYearsAgo), exact: true }).click()
+  await dialog.getByRole('button', { name: formatLong(fourteenYearsAgo, 11) }).click()
+  await dialog.getByRole('button', { name: 'Done' }).click()
+
+  await expect(dialog).toBeHidden()
+  await expect(trigger).toContainText(formatLong(fourteenYearsAgo, 11))
+  await expect(page.locator('.total .num')).toHaveText('NT$880')
+
+  // Use the "This month" shortcut to return immediately to the current month, then close.
+  await trigger.click()
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole('button', { name: 'This month' }).click()
+  await expect(dialog).toBeVisible()
+  await expect(dialog.locator('.month-picker-year')).toContainText(String(currentYear))
+  await dialog.getByRole('button', { name: 'Done' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(trigger).toContainText(formatLong(currentYear, currentMonthNum))
+  await expect(page.locator('.total .num')).toHaveText('NT$150')
+})

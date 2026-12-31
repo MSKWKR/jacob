@@ -48,11 +48,11 @@ export function Lunchbox({ summary }: { summary: Summary | undefined }) {
     () => {
       const previous = previousMonth.current
       previousMonth.current = summary?.month
-      if (!previous || !summary?.count || previous === summary.month || prefersReducedMotion()) return
+      if (!previous || !summary || previous === summary.month || prefersReducedMotion()) return
       if (document.activeElement?.matches('.months button:focus-visible')) return
 
       // Categories can trade places or disappear. Keep every tile inside its new bounds.
-      gsap.from('.compartment[data-key]', {
+      gsap.from('.compartment', {
         scale: 0.97,
         opacity: 0.8,
         duration: 0.18,

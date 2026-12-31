@@ -25,10 +25,17 @@ function toDate(date: string): Date {
   return result
 }
 
+export const MIN_PICKER_YEAR = 1943
+export const YEAR_PAGE_SIZE = 12
+
+export function yearMonth(year: number, month: number): string {
+  return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}`
+}
+
 export function shiftMonth(month: string, by: number): string {
   const date = toDate(month)
   date.setMonth(date.getMonth() + by)
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
+  return yearMonth(date.getFullYear(), date.getMonth() + 1)
 }
 
 export function formatMonth(month: string): string {
@@ -37,6 +44,23 @@ export function formatMonth(month: string): string {
 
 export function formatMonthShort(month: string): string {
   return new Intl.DateTimeFormat(locale, { month: 'short' }).format(toDate(month))
+}
+
+export function formatYear(year: number): string {
+  return new Intl.DateTimeFormat(locale, { year: 'numeric' }).format(toDate(yearMonth(year, 1)))
+}
+
+/** Ending year of the 12-year page that contains `viewYear` and stays anchored to `latestYear`. */
+export function yearPageEnd(viewYear: number, latestYear: number): number {
+  const clamped = Math.min(Math.max(viewYear, MIN_PICKER_YEAR), latestYear)
+  const offset = Math.floor((latestYear - clamped) / YEAR_PAGE_SIZE)
+  return latestYear - offset * YEAR_PAGE_SIZE
+}
+
+/** Ascending list of years for the page ending at `endYear`, bounded below by `MIN_PICKER_YEAR`. */
+export function yearPage(endYear: number): number[] {
+  const start = Math.max(MIN_PICKER_YEAR, endYear - YEAR_PAGE_SIZE + 1)
+  return Array.from({ length: Math.max(0, endYear - start + 1) }, (_, index) => start + index)
 }
 
 /** Average daily spend for elapsed days in a month; whole NT$ from 10 up to keep stat strips quiet. */
