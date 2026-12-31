@@ -229,3 +229,110 @@ test('summary month heading opens a month and year picker to jump further back',
   await expect(trigger).toContainText(formatLong(currentYear, currentMonthNum))
   await expect(page.locator('.total .num')).toHaveText('NT$150')
 })
+
+test('swiping the summary card moves across months with live preview, snap-back, and bounds', async ({
+  page,
+  server,
+}) => {
+  await openApp(page)
+  await connect(page, server)
+
+  const current = today()
+  const [year, monthNum] = current.split('-').map(Number)
+  const prevYear = monthNum === 1 ? year - 1 : year
+  const prevMonthNum = monthNum === 1 ? 12 : monthNum - 1
+  const prevMonth = `${prevYear}-${String(prevMonthNum).padStart(2, '0')}`
+  const twoBackYear = prevMonthNum === 1 ? prevYear - 1 : prevYear
+  const twoBackMonthNum = prevMonthNum === 1 ? 12 : prevMonthNum - 1
+  const twoBackMonth = `${twoBackYear}-${String(twoBackMonthNum).padStart(2, '0')}`
+  const formatLong = (y: number, m: number) =>
+    new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric' }).format(new Date(y, m - 1, 1))
+
+  await add(page, 'Current lunch 150')
+  await page.getByLabel('Date', { exact: true }).fill(`${prevMonth}-10`)
+  await add(page, 'Previous dinner 420')
+  await page.getByLabel('Date', { exact: true }).fill(`${twoBackMonth}-10`)
+  await add(page, 'Older groceries 680')
+
+  await goTo(page, 'Summary')
+  const viewport = page.locator('.summary-viewport')
+  const track = page.locator('.summary-track')
+  const trigger = page.locator('.month-trigger')
+  const total = page.locator('.total .num')
+  const prevArrow = page.getByRole('button', { name: 'Previous month' })
+  const nextArrow = page.getByRole('button', { name: 'Next month' })
+
+  await expect(trigger).toContainText(formatLong(year, monthNum))
+  await expect(total).toHaveText('NT$150')
+  await expect(nextArrow).toBeDisabled()
+
+  const drag = async (
+    dx: number,
+    options: { dy?: number; steps?: number; fromTrigger?: boolean; onMidDrag?: () => Promise<void> } = {},
+  ) => {
+    const target = options.fromTrigger ? trigger : viewport
+    const box = (await target.boundingBox())!
+    const startX = box.x + box.width / 2
+    const startY = box.y + box.height / 2
+    await page.mouse.move(startX, startY)
+    await page.mouse.down()
+    await page.mouse.move(startX + dx, startY + (options.dy ?? 0), { steps: options.steps ?? 10 })
+    if (options.onMidDrag) await options.onMidDrag()
+    await page.mouse.up()
+  }
+
+  // Dragging left at the latest month rubber-bands with resistance and snaps back.
+  await drag(-160, {
+    onMidDrag: async () => {
+      const tx = await track.evaluate((el) => new DOMMatrixReadOnly(getComputedStyle(el).transform).m41)
+      expect(tx).toBeLessThan(0)
+      expect(tx).toBeGreaterThan(-90)
+    },
+  })
+  await expect(total).toHaveText('NT$150')
+  await expect(page.locator('.summary-slide-slot')).toHaveCount(0)
+
+  // A short slow drag right snaps back without switching months.
+  await drag(40, { steps: 20 })
+  await expect(trigger).toContainText(formatLong(year, monthNum))
+  await expect(total).toHaveText('NT$150')
+  await expect(page.locator('.summary-slide-slot')).toHaveCount(0)
+
+  // Dragging right starting on the month heading peeks the previous month, keeps arrows anchored,
+  // commits to the previous month, and does not open the month picker dialog.
+  const prevArrowBefore = (await prevArrow.boundingBox())!
+  await drag(170, {
+    fromTrigger: true,
+    onMidDrag: async () => {
+      await expect(page.locator('.summary-slide-slot-prev')).toContainText(formatLong(prevYear, prevMonthNum))
+      await expect(page.locator('.summary-slide-slot-prev')).toContainText('NT$420')
+      const prevArrowDuring = (await prevArrow.boundingBox())!
+      expect(prevArrowDuring.x).toBeCloseTo(prevArrowBefore.x, 0)
+    },
+  })
+  await expect(trigger).toContainText(formatLong(prevYear, prevMonthNum))
+  await expect(total).toHaveText('NT$420')
+  await expect(page.getByRole('dialog')).toBeHidden()
+  await expect(page.locator('.summary-slide-slot')).toHaveCount(0)
+  await expect(nextArrow).toBeEnabled()
+
+  // Swiping left (even with natural diagonal thumb drift) moves forward back to the current month.
+  await drag(-170, { dy: -90 })
+  await expect(trigger).toContainText(formatLong(year, monthNum))
+  await expect(total).toHaveText('NT$150')
+  await expect(nextArrow).toBeDisabled()
+  await expect(page.locator('.summary-slide-slot')).toHaveCount(0)
+
+  // Tapping the month heading still opens the picker cleanly after swiping.
+  await trigger.click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.getByRole('button', { name: 'Done' }).click()
+  await expect(page.getByRole('dialog')).toBeHidden()
+
+  // Two rapid consecutive swipes right advance two months without waiting for the first settle.
+  await drag(170, { steps: 4 })
+  await drag(170, { steps: 4 })
+  await expect(trigger).toContainText(formatLong(twoBackYear, twoBackMonthNum))
+  await expect(total).toHaveText('NT$680')
+  await expect(page.locator('.summary-slide-slot')).toHaveCount(0)
+})
