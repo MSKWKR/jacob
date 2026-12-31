@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { bumpIso, localToday, monthOf, nowIso } from './dates'
+import { bumpIso, dayOfMonth, daysInMonth, localToday, monthOf, nowIso, previousMonth, previousMonthCutoff } from './dates'
 
 afterEach(() => vi.useRealTimers())
 
@@ -22,6 +22,14 @@ describe('local date in Asia/Taipei', () => {
 
   it('takes the month from the date', () => {
     expect(monthOf('2026-02-01')).toBe('2026-02')
+    expect(dayOfMonth('2026-02-09')).toBe(9)
+    expect(daysInMonth('2026-02')).toBe(28)
+    expect(daysInMonth('2024-02')).toBe(29)
+    expect(previousMonth('2026-01')).toBe('2025-12')
+    expect(previousMonth('2026-03')).toBe('2026-02')
+    expect(previousMonthCutoff('2026-01-15')).toBe('2025-12-15')
+    expect(previousMonthCutoff('2026-03-31')).toBe('2026-02-28')
+    expect(previousMonthCutoff('2024-03-31')).toBe('2024-02-29')
   })
 })
 

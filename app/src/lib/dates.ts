@@ -21,3 +21,24 @@ export function localToday(now: Date = new Date()): string {
 export function monthOf(date: string): string {
   return date.slice(0, 7)
 }
+
+export function dayOfMonth(date: string): number {
+  return Number(date.slice(8, 10))
+}
+
+export function daysInMonth(month: string): number {
+  const [year, m] = month.split('-').map(Number)
+  return new Date(year, m, 0).getDate()
+}
+
+export function previousMonth(month: string): string {
+  const [year, m] = month.split('-').map(Number)
+  return m === 1 ? `${year - 1}-12` : `${year}-${String(m - 1).padStart(2, '0')}`
+}
+
+/** Matching calendar cutoff in the previous month, clamped to its last day. */
+export function previousMonthCutoff(today: string): string {
+  const prev = previousMonth(monthOf(today))
+  const day = Math.min(dayOfMonth(today), daysInMonth(prev))
+  return `${prev}-${String(day).padStart(2, '0')}`
+}

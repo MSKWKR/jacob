@@ -4,9 +4,9 @@ import { summaryForMonth } from '../lib/queries'
 import type { Summary } from '../lib/types'
 import { categoryStyle } from './categoryStyle'
 import { EntryForm } from './EntryForm'
-import { Icon } from './Icon'
 import { Ledger } from './Ledger'
 import { formatAmount, formatShare } from './format'
+import { SpendingCard } from './SpendingCard'
 import { useCachedLiveQuery } from './useCachedLiveQuery'
 
 function segments({ by_category, total }: Summary) {
@@ -69,18 +69,9 @@ export function Dashboard({ today, autoFocus = false, onSummary }: {
     () => summaryForMonth(month),
     [month],
   )
-  const amount = summary && formatAmount(summary.total)
   return (
     <div className="dashboard">
-      <section className="spending-card">
-        <h2>{t('Spent this month', '本月支出')}</h2>
-        <p className="spent" data-long={(amount?.length ?? 0) > 7}>
-          <span>NT$</span>{amount ?? '0'}
-        </p>
-        <button type="button" onClick={onSummary}>
-          {t('View summary', '查看統計')} <Icon name="arrow" />
-        </button>
-      </section>
+      <SpendingCard total={summary?.total ?? 0} today={today} onSummary={onSummary} />
       <div className="entry-tools">
         <EntryForm today={today} autoFocus={autoFocus} />
         {summary && summary.total > 0 && <Breakdown summary={summary} />}

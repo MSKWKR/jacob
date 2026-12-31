@@ -93,3 +93,61 @@ test('summary stacks the total and shows category icons when compartments have r
     expect(share.y - symbol.y - symbol.height).toBeCloseTo(5, 0)
   }
 })
+
+test('the spending card shows offline today, daily average, and previous-month pace', async ({ page, context, server }) => {
+  await openApp(page)
+  await connect(page, server)
+  await context.setOffline(true)
+
+  const current = today()
+  const [year, month, day] = current.split('-').map(Number)
+  const prevYear = month === 1 ? year - 1 : year
+  const prevMonthNum = month === 1 ? 12 : month - 1
+  const prevMonth = `${prevYear}-${String(prevMonthNum).padStart(2, '0')}`
+  const prevDays = new Date(prevYear, prevMonthNum, 0).getDate()
+  const prevName = new Intl.DateTimeFormat('en', { month: 'short' })
+    .format(new Date(prevYear, prevMonthNum - 1, 1))
+
+  const card = page.locator('.spending-card')
+  const statValue = (label: string) => card.locator('dt', { hasText: label }).locator('+ dd')
+
+  await expect(card.locator('.spent')).toHaveText('NT$0')
+  await expect(statValue('Today')).toHaveText('NT$0')
+  await expect(statValue('Daily avg')).toHaveText('NT$0')
+  await expect(statValue(prevName)).toHaveText('—')
+
+  // Seed previous month's baseline on the 1st (always within the matching period).
+  await page.getByLabel('Date', { exact: true }).fill(`${prevMonth}-01`)
+  await add(page, 'Last month lunch 200')
+  if (day < prevDays) {
+    // Later in the previous month must not be counted in the same-period pace.
+    await page.getByLabel('Date', { exact: true }).fill(`${prevMonth}-${String(prevDays).padStart(2, '0')}`)
+    await add(page, 'Last month end 500')
+  }
+
+  await page.getByLabel('Date', { exact: true }).fill(current)
+  await add(page, 'Coffee 100')
+
+  const avg = 100 / day >= 10 ? Math.round(100 / day) : Math.round((100 / day) * 100) / 100
+  const formattedAvg = new Intl.NumberFormat('en', { maximumFractionDigits: 2 }).format(avg)
+  await expect(card.locator('.spent')).toHaveText('NT$100')
+  await expect(statValue('Today')).toHaveText('NT$100')
+  await expect(statValue('Daily avg')).toHaveText(`NT$${formattedAvg}`)
+  await expect(statValue(prevName)).toHaveText('50%')
+  await expect(statValue(prevName)).toHaveAttribute('data-direction', 'down')
+
+  await add(page, 'Dinner 300')
+  await expect(card.locator('.spent')).toHaveText('NT$400')
+  await expect(statValue('Today')).toHaveText('NT$400')
+  await expect(statValue(prevName)).toHaveText('100%')
+  await expect(statValue(prevName)).toHaveAttribute('data-direction', 'up')
+
+  await deleteRow(page, /Dinner/)
+  await expect(card.locator('.spent')).toHaveText('NT$100')
+  await expect(statValue('Today')).toHaveText('NT$100')
+  await expect(statValue(prevName)).toHaveText('50%')
+  await expect(statValue(prevName)).toHaveAttribute('data-direction', 'down')
+
+  await card.getByRole('button', { name: 'View summary' }).click()
+  await expect(page.locator('.total .num')).toHaveText('NT$100')
+})
