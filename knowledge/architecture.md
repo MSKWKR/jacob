@@ -19,7 +19,9 @@ app never needs to know it.
 ### Look
 
 The app is a lunchbox: an accent lid holding each tab's main action, and compartments that share a thin wall. On
-desktop, `Dashboard.tsx` pairs the entry form and ledger with a monthly category breakdown ring. The Summary box
+the Entries tab, `SpendingCard.tsx` pairs the monthly total and Summary shortcut with a quiet stat strip showing
+today's spend, elapsed daily average, and the percentage change against the matching period of the previous month.
+On desktop, `Dashboard.tsx` pairs the entry form and ledger with a monthly category breakdown ring. The Summary box
 (`Lunchbox.tsx`, `lib/treemap.ts`) sizes each category by its share of the month; the list below it has the exact
 figures. Base light and dark colours are variables at the top of `styles.css`, and selectable colour palettes live in
 `colorThemes.css` and `lib/colorThemes.ts`. Category colours and icons are in `categoryStyle.ts`. An icon or a name

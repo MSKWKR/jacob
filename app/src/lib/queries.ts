@@ -1,4 +1,5 @@
 // Read helpers for useLiveQuery. They only read through Dexie, so live queries observe them.
+import { monthOf, previousMonth, previousMonthCutoff } from './dates'
 import { db } from './db'
 import { getCategories } from './settings'
 import { round2, summarize } from './summarize'
@@ -55,6 +56,26 @@ export async function entriesForMonth(month: string): Promise<StoredEntry[]> {
     .between(`${month}-01`, `${month}-31`, true, true)
     .filter(alive)
     .toArray()
+}
+
+export interface SpendingOverview {
+  todayTotal: number
+  prevPeriodTotal: number
+}
+
+export async function spendingOverview(today: string): Promise<SpendingOverview> {
+  const prevMonth = previousMonth(monthOf(today))
+  const prevEnd = previousMonthCutoff(today)
+  return db.transaction('r', db.entries, async () => {
+    const [todayRows, prevRows] = await Promise.all([
+      db.entries.where('occurred_on').equals(today).filter(alive).toArray(),
+      db.entries.where('occurred_on').between(`${prevMonth}-01`, prevEnd, true, true).filter(alive).toArray(),
+    ])
+    return {
+      todayTotal: round2(todayRows.reduce((sum, entry) => sum + entry.amount, 0)),
+      prevPeriodTotal: round2(prevRows.reduce((sum, entry) => sum + entry.amount, 0)),
+    }
+  })
 }
 
 export async function summaryForMonth(month: string) {
