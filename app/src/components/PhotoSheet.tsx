@@ -2,14 +2,12 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { addEntry } from '../lib/entries'
 import { t } from '../lib/locale'
 import type { PhotoState } from '../lib/photo'
-import { saveSettings } from '../lib/settings'
 import { toAmount } from '../lib/parseEntry'
 import { requestSync } from '../lib/sync'
-import type { PaymentMethod } from '../lib/types'
+import type { PaymentMethod, StoredEntry } from '../lib/types'
 import { toFormError, type FormError } from './errors'
 import { keepImeEnter } from './keepImeEnter'
 import { FieldError } from './FieldError'
-import { formatAmount } from './format'
 import { PaymentChips } from './PaymentChips'
 import { useSheet } from './useSheet'
 
@@ -39,7 +37,7 @@ export function PhotoSheet({
   initialPayment: PaymentMethod | null
   initialDate: string
   onRetake: () => void
-  onSaved: (summary: string, payment: PaymentMethod | null) => void
+  onSaved: (entry: StoredEntry) => void
   onClose: () => void
 }) {
   const [draftItem, setDraftItem] = useState<{ turn: number; value: string } | null>(null)
@@ -51,6 +49,7 @@ export function PhotoSheet({
   const itemInput = useRef<HTMLInputElement>(null)
   const amountInput = useRef<HTMLInputElement>(null)
   const busy = useRef(false)
+  const [saving, setSaving] = useState(false)
 
   const edited = draftItem?.turn === turn
   const item = edited ? draftItem.value : photo.status === 'named' ? photo.name : ''
@@ -71,6 +70,7 @@ export function PhotoSheet({
     event.preventDefault()
     if (busy.current || photo.status === 'looking' || photo.status === 'broken') return
     busy.current = true
+    setSaving(true)
     setErrorState(null)
     try {
       const numericAmount = toAmount(amount)
@@ -81,19 +81,14 @@ export function PhotoSheet({
         occurred_on: date,
       })
       requestSync()
-      await saveSettings({ lastPaymentMethod: payment })
-      onSaved(
-        t(
-          `Added ${created.item}, ${formatAmount(created.amount)}`,
-          `已新增 ${created.item}，${formatAmount(created.amount)}`,
-        ),
-        payment,
-      )
-      requestClose()
+      requestClose(() => {
+        onClose()
+        onSaved(created)
+      })
     } catch (failure) {
       setErrorState({ turn, value: toFormError(failure) })
-    } finally {
       busy.current = false
+      setSaving(false)
     }
   }
 
@@ -103,6 +98,8 @@ export function PhotoSheet({
   return (
     <dialog
       {...dialogProps}
+      onCancel={saving ? (event) => event.preventDefault() : dialogProps.onCancel}
+      onClick={saving ? undefined : dialogProps.onClick}
       className="sheet edit-sheet photo-sheet"
       aria-labelledby="photo-sheet-title"
     >
@@ -114,7 +111,7 @@ export function PhotoSheet({
           {previewUrl && <img className="photo-thumb" src={previewUrl} alt="" />}
           <div>
             <p className={looking ? 'photo-status looking' : 'photo-status'} role="status">
-              {PHOTO_MESSAGES[photo.status]}
+              {saving ? t('Saving…', '儲存中…') : PHOTO_MESSAGES[photo.status]}
             </p>
             <p className="meta">
               {t(
@@ -132,7 +129,7 @@ export function PhotoSheet({
                 ref={itemInput}
                 type="text"
                 value={item}
-                disabled={looking}
+                disabled={looking || saving}
                 onChange={(e) => {
                   setDraftItem({ turn, value: e.target.value })
                 }}
@@ -150,20 +147,20 @@ export function PhotoSheet({
                 inputMode="decimal"
                 className="num"
                 value={amount}
-                disabled={looking}
+                disabled={looking || saving}
                 onChange={(e) => setAmount(e.target.value)}
                 autoComplete="off"
               />
             </label>
             <FieldError error={error} field="amount" />
-            <PaymentChips value={payment} onChange={setPayment} />
+            <PaymentChips value={payment} onChange={setPayment} disabled={saving} />
             <FieldError error={error} field="payment_method" />
             <label className="field">
               <span>{t('Date', '日期')}</span>
               <input
                 type="date"
                 value={date}
-                disabled={looking}
+                disabled={looking || saving}
                 onChange={(e) => setDate(e.target.value)}
               />
             </label>
@@ -173,16 +170,16 @@ export function PhotoSheet({
         )}
         <div className="actions">
           {!broken && (
-            <button type="submit" className="primary" disabled={looking}>
-              {t('Add', '新增')}
+            <button type="submit" className="primary" disabled={looking || saving} aria-busy={saving}>
+              {saving ? t('Saving…', '儲存中…') : t('Add', '新增')}
             </button>
           )}
           {photo.status !== 'offline' && (
-            <button type="button" onClick={onRetake}>
+            <button type="button" disabled={saving} onClick={onRetake}>
               {t('Retake', '再拍一次')}
             </button>
           )}
-          <button type="button" onClick={() => requestClose()}>
+          <button type="button" disabled={saving} onClick={() => requestClose()}>
             {t('Cancel', '取消')}
           </button>
         </div>

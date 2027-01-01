@@ -122,7 +122,7 @@ body {
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  scroll-padding-bottom: 16px;
+  scroll-padding-block: 16px;
   overscroll-behavior-y: contain;
   -webkit-overflow-scrolling: touch;
 }
@@ -293,6 +293,11 @@ button.danger:active:not(:disabled) {
 button:disabled {
   opacity: 0.35;
   cursor: default;
+}
+
+button:disabled[aria-busy='true'] {
+  opacity: 0.8;
+  cursor: progress;
 }
 
 input[type='file'] {
@@ -992,6 +997,20 @@ h1 {
   line-height: 1.35;
 }
 
+.added-confirmation {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--on-selected);
+  font-weight: 600;
+}
+
+.added-confirmation .icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
 .preview-item {
   min-width: 0;
 }
@@ -1303,6 +1322,15 @@ div.entry-row {
   width: 16px;
   height: 16px;
   color: var(--muted);
+}
+
+.day li[data-added] .entry-row {
+  background: var(--selected);
+}
+
+.day li[data-added] .entry-row > .icon {
+  color: var(--on-selected);
+  stroke-width: 2.5;
 }
 
 .more {

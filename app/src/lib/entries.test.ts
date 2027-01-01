@@ -33,6 +33,22 @@ describe('entries', () => {
     expect(await db.entries.count()).toBe(1)
   })
 
+  it('commits a changed payment preference together with the entry, once', async () => {
+    await add('Coffee')
+    expect((await getSettings()).lastPaymentMethod).toBe('cash')
+    const failWrite = () => { throw new Error('Preference write failed') }
+    db.meta.hook('updating', failWrite)
+    try {
+      await add('Tea') // Unchanged preference needs no write.
+      await expect(addEntry({ item: 'Cake', amount: 30, payment_method: 'card' }))
+        .rejects.toThrow('Preference write failed')
+    } finally {
+      db.meta.hook('updating').unsubscribe(failWrite)
+    }
+    expect(await db.entries.count()).toBe(2)
+    expect((await getSettings()).lastPaymentMethod).toBe('cash')
+  })
+
   it('enforces the server field limits with a typed error', async () => {
     const long = '\u{20000}'.repeat(500)
     const entry = await add(long)

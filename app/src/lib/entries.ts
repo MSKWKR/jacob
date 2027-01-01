@@ -2,7 +2,7 @@ import { bumpIso, localToday, nowIso } from './dates'
 import { db } from './db'
 import { t } from './locale'
 import { normalize } from './normalize'
-import { getCategories } from './settings'
+import { getCategories, saveSettings } from './settings'
 import { UserError } from './userError'
 import type { Entry, PaymentMethod, StoredEntry } from './types'
 import {
@@ -128,6 +128,8 @@ export async function addEntry(input: NewEntry): Promise<StoredEntry> {
       dirty: 1,
     }
     await db.entries.add(entry)
+    // Commit the preference with the entry so a failed save is safe to retry.
+    await saveSettings({ lastPaymentMethod: entry.payment_method })
     return entry
   })
 }
