@@ -3,6 +3,7 @@ import { defineConfig, devices } from '@playwright/test'
 import { FAKE_JEV_PORT, TIME_ZONE } from './e2e/env'
 
 const mobileLayout = '**/mobile-layout.spec.ts'
+const crossEngineResilience = ['**/auth-resilience.spec.ts', '**/network-feedback.spec.ts']
 
 export default defineConfig({
   testDir: './e2e',
@@ -22,6 +23,11 @@ export default defineConfig({
       name: 'chromium',
       testIgnore: mobileLayout,
       use: { ...devices['Pixel 7'], viewport: { width: 390, height: 844 } },
+    },
+    {
+      name: 'mobile-webkit',
+      testMatch: crossEngineResilience,
+      use: { ...devices['iPhone SE (3rd gen)'], browserName: 'webkit' },
     },
     ...['Pixel 10', 'Pixel 10 Pro XL', 'iPhone SE (3rd gen)', 'iPhone 16 Pro Max'].map((name) => ({
       name,

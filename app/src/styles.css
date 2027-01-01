@@ -323,9 +323,17 @@ input[type='file']::file-selector-button {
     background-color var(--duration-fast) ease;
 }
 
-input[type='file']::file-selector-button:active {
+input[type='file']:not(:disabled)::file-selector-button:active {
   transform: scale(0.97);
   background: var(--field-active);
+}
+
+input[type='file']:disabled {
+  opacity: 0.35;
+}
+
+input[type='file']:disabled::file-selector-button {
+  cursor: default;
 }
 
 :focus-visible {
@@ -1422,6 +1430,11 @@ div.entry-row {
   margin-top: 16px;
 }
 
+.preferences .error,
+.preferences .error p {
+  color: var(--plum);
+}
+
 .report {
   margin-top: 16px;
 }
@@ -2330,7 +2343,7 @@ div.entry-row {
     background-color: var(--field-hover);
   }
 
-  input[type='file']::file-selector-button:hover {
+  input[type='file']:not(:disabled)::file-selector-button:hover {
     background: var(--field-hover);
   }
 

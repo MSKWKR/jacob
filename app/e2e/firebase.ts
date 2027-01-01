@@ -8,6 +8,20 @@ interface FakeUser {
   password: string
   emailVerified: boolean
   refreshToken: string
+  lagVerifiedTokenCount: number
+}
+
+interface QueuedFault {
+  match: string
+  status: number
+  message: string
+}
+
+interface QueuedHold {
+  match: string
+  onArrive: () => void
+  gate: Promise<void>
+  release: () => void
 }
 
 function b64url(input: string | Buffer): string {
@@ -31,6 +45,9 @@ export class FakeFirebase {
   private readonly usersByEmail = new Map<string, FakeUser>()
   private readonly usersByUid = new Map<string, FakeUser>()
   private readonly usersByRefresh = new Map<string, FakeUser>()
+  private readonly faults: QueuedFault[] = []
+  private readonly holds: QueuedHold[] = []
+  private readonly activeHoldReleases = new Set<() => void>()
   private readonly server: http.Server
   private port = 0
 
@@ -65,7 +82,14 @@ export class FakeFirebase {
     const normalized = email.trim().toLowerCase()
     const uid = `uid-${randomUUID()}`
     const refreshToken = `refresh-${randomUUID()}`
-    const user: FakeUser = { uid, email: normalized, password, emailVerified, refreshToken }
+    const user: FakeUser = {
+      uid,
+      email: normalized,
+      password,
+      emailVerified,
+      refreshToken,
+      lagVerifiedTokenCount: 0,
+    }
     this.usersByEmail.set(normalized, user)
     this.usersByUid.set(uid, user)
     this.usersByRefresh.set(refreshToken, user)
@@ -78,8 +102,52 @@ export class FakeFirebase {
     user.emailVerified = true
   }
 
+  /** Invalidates the user's current refresh token so /v1/token rejects it with INVALID_REFRESH_TOKEN. */
+  revokeRefreshToken(email: string): void {
+    const user = this.usersByEmail.get(email.trim().toLowerCase())
+    if (!user) throw new Error(`Unknown fake user: ${email}`)
+    this.usersByRefresh.delete(user.refreshToken)
+    user.refreshToken = `refresh-${randomUUID()}`
+    this.usersByRefresh.set(user.refreshToken, user)
+  }
+
+  /** Keeps email_verified=false in the next `count` minted JWTs even after verifyEmail() is called. */
+  lagNextVerifiedToken(email: string, count = 1): void {
+    const user = this.usersByEmail.get(email.trim().toLowerCase())
+    if (!user) throw new Error(`Unknown fake user: ${email}`)
+    user.lagVerifiedTokenCount = count
+  }
+
+  /** Fails the next request whose pathname ends with `pathSuffix`. */
+  failNext(pathSuffix: string, status: number, errorMessage: string): void {
+    this.faults.push({ match: pathSuffix, status, message: errorMessage })
+  }
+
+  /** Pauses the next request whose pathname ends with `pathSuffix` until `release()` is called. */
+  holdNext(pathSuffix: string): { arrived: Promise<void>; release: () => void } {
+    let onArrive!: () => void
+    let release!: () => void
+    const arrived = new Promise<void>((resolve) => {
+      onArrive = resolve
+    })
+    const gate = new Promise<void>((resolve) => {
+      release = () => {
+        this.activeHoldReleases.delete(release)
+        resolve()
+      }
+    })
+    this.activeHoldReleases.add(release)
+    this.holds.push({ match: pathSuffix, onArrive, gate, release })
+    return { arrived, release }
+  }
+
   mintIdToken(user: FakeUser): string {
     const now = Math.floor(Date.now() / 1000)
+    let emailVerified = user.emailVerified
+    if (emailVerified && user.lagVerifiedTokenCount > 0) {
+      user.lagVerifiedTokenCount--
+      emailVerified = false
+    }
     const header = b64url(JSON.stringify({ alg: 'RS256', typ: 'JWT', kid: this.kid }))
     const payload = b64url(
       JSON.stringify({
@@ -88,7 +156,7 @@ export class FakeFirebase {
         sub: user.uid,
         user_id: user.uid,
         email: user.email,
-        email_verified: user.emailVerified,
+        email_verified: emailVerified,
         auth_time: now - 10,
         iat: now - 10,
         exp: now + 3600,
@@ -118,27 +186,34 @@ export class FakeFirebase {
       const request = route.request()
       const parsed = new URL(request.url())
       const target = `${this.url}${parsed.pathname}${parsed.search}`
+      let response: Response
       try {
-        const response = await fetch(target, {
+        response = await fetch(target, {
           method: request.method(),
           headers: { 'Content-Type': 'application/json' },
           body: request.postData() ?? undefined,
         })
-        const body = await response.text()
-        await route.fulfill({
+      } catch {
+        await route.abort('internetdisconnected').catch(() => {})
+        return
+      }
+      const body = await response.text()
+      await route
+        .fulfill({
           status: response.status,
           contentType: 'application/json',
           body,
         })
-      } catch {
-        await route.abort('internetdisconnected')
-      }
+        .catch(() => {})
     }
     await context.route('https://identitytoolkit.googleapis.com/**', forward)
     await context.route('https://securetoken.googleapis.com/**', forward)
   }
 
   async stop(): Promise<void> {
+    for (const release of [...this.activeHoldReleases]) release()
+    this.holds.length = 0
+    this.faults.length = 0
     await new Promise<void>((resolve) => this.server.close(() => resolve()))
   }
 
@@ -168,6 +243,21 @@ export class FakeFirebase {
       return
     }
     const body = await this.readJson(req)
+
+    const holdIndex = this.holds.findIndex((h) => url.pathname.endsWith(h.match))
+    if (holdIndex >= 0) {
+      const [hold] = this.holds.splice(holdIndex, 1)
+      hold.onArrive()
+      await hold.gate
+      if (res.destroyed || res.writableEnded) return
+    }
+
+    const faultIndex = this.faults.findIndex((f) => url.pathname.endsWith(f.match))
+    if (faultIndex >= 0) {
+      const [fault] = this.faults.splice(faultIndex, 1)
+      this.send(res, fault.status, { error: { message: fault.message } })
+      return
+    }
 
     if (url.pathname === '/v1/accounts:signUp') {
       const email = String(body.email ?? '').trim().toLowerCase()

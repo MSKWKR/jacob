@@ -11,6 +11,7 @@ import { DataFiles } from './DataFiles'
 import { formatDateTime } from './format'
 import { SyncReport } from './SyncReport'
 import { useCachedLiveQuery } from './useCachedLiveQuery'
+import { useSyncStatus } from './useSyncStatus'
 
 export type Persistence = 'checking' | 'granted' | 'denied' | 'unsupported'
 
@@ -25,8 +26,17 @@ export function SettingsView({ persistence, today }: { persistence: Persistence;
   const settings = useCachedLiveQuery('settings', getSettings)
   const backup = useCachedLiveQuery(`backup:${today}`, () => getBackupStatus(), [today])
   const unsynced = useCachedLiveQuery('dirtyCount', dirtyCount)
+  const sync = useSyncStatus()
+  const [syncAttempt, setSyncAttempt] = useState(0)
   const [confirmSignOut, setConfirmSignOut] = useState(false)
   const [busy, setBusy] = useState(false)
+  const syncing = sync.status === 'syncing'
+
+  function handleSyncNow() {
+    if (syncing || busy) return
+    setSyncAttempt((count) => count + 1)
+    void syncNow()
+  }
 
   async function doSignOut() {
     setBusy(true)
@@ -68,8 +78,13 @@ export function SettingsView({ persistence, today }: { persistence: Persistence;
                 {t('Signed in as ', '已登入帳號：')}{settings.email ?? settings.ledger}
               </p>
               <div className="actions">
-                <button type="button" onClick={() => void syncNow()}>
-                  {t('Sync now', '立即同步')}
+                <button
+                  type="button"
+                  disabled={syncing || busy}
+                  aria-busy={syncing}
+                  onClick={handleSyncNow}
+                >
+                  {syncing ? t('Syncing…', '同步中…') : t('Sync now', '立即同步')}
                 </button>
                 {import.meta.env.MODE !== 'demo' && !confirmSignOut && (
                   <button type="button" className="quiet" onClick={() => setConfirmSignOut(true)}>
@@ -95,9 +110,10 @@ export function SettingsView({ persistence, today }: { persistence: Persistence;
                       type="button"
                       className="danger"
                       disabled={busy}
+                      aria-busy={busy}
                       onClick={() => void doSignOut()}
                     >
-                      {t('Yes, sign out', '確定登出')}
+                      {busy ? t('Signing out…', '登出中…') : t('Yes, sign out', '確定登出')}
                     </button>
                     <button type="button" disabled={busy} onClick={() => setConfirmSignOut(false)}>
                       {t('Cancel', '取消')}
@@ -107,7 +123,7 @@ export function SettingsView({ persistence, today }: { persistence: Persistence;
               )}
             </>
           )}
-          <SyncReport />
+          <SyncReport attempt={syncAttempt} />
           <footer className="credits">
             <p>
               {t('Powered by ', '由 TypeSafe 的決策模型 ')}<strong>Jev</strong>

@@ -2,10 +2,14 @@ import { useLayoutEffect, useRef, type MouseEvent, type SyntheticEvent } from 'r
 import { prefersReducedMotion } from '../lib/motion'
 import { trackSheetViewport } from './sheetViewport'
 
+// Covers --duration-sheet-exit (170ms) with margin so a stalled mobile transition cannot wedge the sheet.
+const CLOSE_FALLBACK_MS = 500
+
 export function useSheet(onClose: () => void) {
   const dialog = useRef<HTMLDialogElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const afterClose = useRef<(() => void) | undefined>(undefined)
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
   useLayoutEffect(() => {
     const element = dialog.current!
@@ -14,6 +18,8 @@ export function useSheet(onClose: () => void) {
     heading.current?.focus({ preventScroll: true })
     const stopTracking = trackSheetViewport(element)
     return () => {
+      clearTimeout(closeTimer.current)
+      closeTimer.current = undefined
       stopTracking()
       element.close()
     }
@@ -28,9 +34,17 @@ export function useSheet(onClose: () => void) {
       return
     }
     element.dataset.closing = 'true'
-    // Follow the CSS transitions, including cancellation or a zero-duration exit.
-    void Promise.allSettled(element.getAnimations().map((animation) => animation.finished)).then(() => {
-      if (dialog.current === element) element.close()
+    // Follow the CSS transitions, with a bounded fallback in case the browser drops the finish event.
+    const animations = Promise.allSettled(
+      (element.getAnimations?.() ?? []).map((animation) => animation.finished),
+    )
+    const fallback = new Promise<void>((resolve) => {
+      closeTimer.current = setTimeout(resolve, CLOSE_FALLBACK_MS)
+    })
+    void Promise.race([animations, fallback]).then(() => {
+      clearTimeout(closeTimer.current)
+      closeTimer.current = undefined
+      if (dialog.current === element && element.open) element.close()
     })
   }
 
@@ -44,8 +58,13 @@ export function useSheet(onClose: () => void) {
       if (event.target === event.currentTarget) requestClose()
     },
     onClose(event: SyntheticEvent<HTMLDialogElement>) {
+      clearTimeout(closeTimer.current)
+      closeTimer.current = undefined
       // Ignore queued events from a previous close followed by a reopen.
-      if (!event.currentTarget.open) (afterClose.current ?? onClose)()
+      if (!event.currentTarget.open) {
+        delete event.currentTarget.dataset.closing
+        ;(afterClose.current ?? onClose)()
+      }
     },
   }
   return { dialogProps, heading, requestClose }

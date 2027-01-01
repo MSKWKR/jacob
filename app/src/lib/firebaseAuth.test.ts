@@ -3,7 +3,9 @@ import { db } from './db'
 import {
   checkEmailVerified,
   clearCachedAuthConfig,
+  consumeVerificationEmailNotice,
   getValidIdToken,
+  hasVerificationEmailNotice,
   sendPasswordReset,
   signIn,
   signOut,
@@ -46,7 +48,8 @@ describe('firebaseAuth', () => {
       })
       await expect(signIn('alice@example.com', 'secret')).rejects.toMatchObject({
         kind: 'unreachable',
-        message: 'Could not reach Firebase Authentication.',
+        source: 'firebase',
+        message: 'Could not reach Firebase Authentication. Check your internet connection and try again.',
       })
     },
   )
@@ -299,10 +302,325 @@ describe('firebaseAuth', () => {
     const leaving = getValidIdToken(false, controller.signal)
     await vi.waitFor(() => expect(listening).toHaveBeenCalled(), { interval: 0 })
     controller.abort()
-    await expect(leaving).rejects.toMatchObject({ kind: 'unreachable' })
+    await expect(leaving).rejects.toMatchObject({ kind: 'unreachable', source: 'firebase' })
     expect(signal.aborted).toBe(false)
     refresh.release()
     expect(await remaining).toBe('id-fresh')
     expect(refresh.calls()).toBe(1)
+  })
+
+  it('distinguishes server unreachable from Firebase unreachable via ApiError.source', async () => {
+    mockFetch({
+      '/api/v1/auth-config': () => {
+        throw new TypeError('Failed to fetch')
+      },
+    })
+    await expect(signIn('alice@example.com', 'secret')).rejects.toMatchObject({
+      kind: 'unreachable',
+      source: 'server',
+    })
+
+    clearCachedAuthConfig()
+    mockFetch({
+      '/api/v1/auth-config': () =>
+        Response.json({ apiKey: 'test-key', authDomain: 'test.firebaseapp.com', projectId: 'test' }),
+      'accounts:signInWithPassword': () => {
+        throw new TypeError('Failed to fetch')
+      },
+    })
+    await expect(signIn('alice@example.com', 'secret')).rejects.toMatchObject({
+      kind: 'unreachable',
+      source: 'firebase',
+    })
+
+    mockFetch({
+      'accounts:signInWithPassword': () =>
+        Response.json({
+          idToken: 'id-ok',
+          refreshToken: 'ref-ok',
+          expiresIn: '3600',
+          email: 'alice@example.com',
+        }),
+      'accounts:lookup': () =>
+        Response.json({ users: [{ email: 'alice@example.com', emailVerified: true }] }),
+      '/api/v1/session': () => {
+        throw new TypeError('Failed to fetch')
+      },
+    })
+    await expect(signIn('alice@example.com', 'secret')).rejects.toMatchObject({
+      kind: 'unreachable',
+      source: 'server',
+    })
+  })
+
+  it('stores unverified session and exposes a notice when signUp fails to send verification email', async () => {
+    mockFetch({
+      '/api/v1/auth-config': () =>
+        Response.json({ apiKey: 'test-key', authDomain: 'test.firebaseapp.com', projectId: 'test' }),
+      'accounts:signUp': () =>
+        Response.json({
+          idToken: 'id-unverified',
+          refreshToken: 'ref-1',
+          expiresIn: '3600',
+          email: 'carol@example.com',
+        }),
+      'accounts:sendOobCode': () => {
+        throw new TypeError('Network error')
+      },
+    })
+
+    await signUp('carol@example.com', 'secret123')
+    const settings = await getSettings()
+    expect(settings.email).toBe('carol@example.com')
+    expect(settings.emailVerified).toBe(false)
+    expect(settings.ledger).toBeNull()
+    expect(settings.token).toBe('id-unverified')
+    expect(settings.refreshToken).toBe('ref-1')
+    expect(hasVerificationEmailNotice()).toBe(true)
+    expect(consumeVerificationEmailNotice()).toBe(true)
+    expect(consumeVerificationEmailNotice()).toBe(false)
+
+    // Session reset clears an unconsumed notice.
+    await signUp('carol@example.com', 'secret123')
+    expect(hasVerificationEmailNotice()).toBe(true)
+    await signOut()
+    expect(hasVerificationEmailNotice()).toBe(false)
+    expect(consumeVerificationEmailNotice()).toBe(false)
+  })
+
+  it('retries checkEmailVerified once when /api/v1/session returns 403 Email not verified', async () => {
+    await db.meta.bulkPut([
+      { key: 'token', value: 'id-old' },
+      { key: 'refresh_token', value: 'ref-1' },
+      { key: 'token_expires_at', value: Date.now() + 3_600_000 },
+      { key: 'email', value: 'alice@example.com' },
+      { key: 'email_verified', value: false },
+    ])
+
+    let refreshCalls = 0
+    let sessionCalls = 0
+    const seenAuthHeaders: string[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+        const url = String(input)
+        if (url.includes('/api/v1/auth-config')) {
+          return Response.json({ apiKey: 'test-key', authDomain: 'test.firebaseapp.com', projectId: 'test' })
+        }
+        if (url.includes('securetoken.googleapis.com/v1/token')) {
+          refreshCalls++
+          return Response.json({
+            id_token: refreshCalls === 1 ? 'id-stale-claim' : 'id-verified-claim',
+            refresh_token: `ref-${refreshCalls + 1}`,
+            expires_in: '3600',
+          })
+        }
+        if (url.includes('accounts:lookup')) {
+          return Response.json({ users: [{ email: 'alice@example.com', emailVerified: true }] })
+        }
+        if (url.includes('/api/v1/session')) {
+          sessionCalls++
+          const auth = new Headers(init?.headers).get('Authorization') ?? ''
+          seenAuthHeaders.push(auth)
+          if (sessionCalls === 1) {
+            return Response.json({ detail: 'Email not verified' }, { status: 403 })
+          }
+          return Response.json({
+            ledger: 'u-0123456789abcdef0123456789abcdef',
+            email: 'alice@example.com',
+          })
+        }
+        throw new Error(`Unexpected fetch: ${url}`)
+      }),
+    )
+
+    expect(await checkEmailVerified()).toBe(true)
+    expect(refreshCalls).toBe(2)
+    expect(sessionCalls).toBe(2)
+    expect(seenAuthHeaders).toEqual(['Bearer id-stale-claim', 'Bearer id-verified-claim'])
+    const settings = await getSettings()
+    expect(settings.emailVerified).toBe(true)
+    expect(settings.ledger).toBe('u-0123456789abcdef0123456789abcdef')
+    expect(settings.token).toBe('id-verified-claim')
+  })
+
+  it('propagates unverified_email if the single retry of /api/v1/session still returns 403', async () => {
+    await db.meta.bulkPut([
+      { key: 'token', value: 'id-old' },
+      { key: 'refresh_token', value: 'ref-1' },
+      { key: 'token_expires_at', value: Date.now() + 3_600_000 },
+      { key: 'email', value: 'alice@example.com' },
+      { key: 'email_verified', value: false },
+    ])
+
+    let sessionCalls = 0
+    mockFetch({
+      '/api/v1/auth-config': () =>
+        Response.json({ apiKey: 'test-key', authDomain: 'test.firebaseapp.com', projectId: 'test' }),
+      'securetoken.googleapis.com/v1/token': () =>
+        Response.json({ id_token: 'id-still-stale', refresh_token: 'ref-2', expires_in: '3600' }),
+      'accounts:lookup': () =>
+        Response.json({ users: [{ email: 'alice@example.com', emailVerified: true }] }),
+      '/api/v1/session': () => {
+        sessionCalls++
+        return Response.json({ detail: 'Email not verified' }, { status: 403 })
+      },
+    })
+
+    await expect(checkEmailVerified()).rejects.toMatchObject({ kind: 'unverified_email', source: 'server' })
+    expect(sessionCalls).toBe(2)
+    expect((await getSettings()).emailVerified).toBe(false)
+  })
+
+  it('aborts checkEmailVerified when its AbortSignal fires', async () => {
+    await db.meta.bulkPut([
+      { key: 'token', value: 'id-old' },
+      { key: 'refresh_token', value: 'ref-1' },
+      { key: 'token_expires_at', value: Date.now() + 3_600_000 },
+      { key: 'email', value: 'alice@example.com' },
+      { key: 'email_verified', value: false },
+    ])
+
+    let lookupStarted!: (signal: AbortSignal) => void
+    const reachedLookup = new Promise<AbortSignal>((resolve) => {
+      lookupStarted = resolve
+    })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+        const url = String(input)
+        if (url.includes('/api/v1/auth-config')) {
+          return Response.json({ apiKey: 'test-key', authDomain: 'test.firebaseapp.com', projectId: 'test' })
+        }
+        if (url.includes('securetoken.googleapis.com/v1/token')) {
+          return Response.json({ id_token: 'id-fresh', refresh_token: 'ref-2', expires_in: '3600' })
+        }
+        if (url.includes('accounts:lookup')) {
+          await new Promise<void>((_, reject) => {
+            const signal = init!.signal!
+            signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true })
+            lookupStarted(signal)
+          })
+        }
+        throw new Error(`Unexpected fetch: ${url}`)
+      }),
+    )
+
+    const controller = new AbortController()
+    const pending = checkEmailVerified(controller.signal)
+    const fetchSignal = await reachedLookup
+    controller.abort()
+
+    await expect(pending).rejects.toMatchObject({ kind: 'unreachable', source: 'firebase' })
+    expect(fetchSignal.aborted).toBe(true)
+    const settings = await getSettings()
+    expect(settings.emailVerified).toBe(false)
+    expect(settings.ledger).toBeNull()
+  })
+
+  it('prevents an in-flight signUp from persisting tokens or notice after signOut', async () => {
+    let releaseSend!: () => void
+    const reachedSend = new Promise<void>((resolve) => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (input: string | URL | Request) => {
+          const url = String(input)
+          if (url.includes('/api/v1/auth-config')) {
+            return Response.json({ apiKey: 'test-key', authDomain: 'test.firebaseapp.com', projectId: 'test' })
+          }
+          if (url.includes('accounts:signUp')) {
+            return Response.json({
+              idToken: 'id-raced',
+              refreshToken: 'ref-raced',
+              expiresIn: '3600',
+              email: 'race@example.com',
+            })
+          }
+          if (url.includes('accounts:sendOobCode')) {
+            resolve()
+            await new Promise<void>((done) => {
+              releaseSend = done
+            })
+            return Response.json({ error: { message: 'INTERNAL_ERROR' } }, { status: 500 })
+          }
+          throw new Error(`Unexpected fetch: ${url}`)
+        }),
+      )
+    })
+
+    const pending = signUp('race@example.com', 'secret123')
+    await reachedSend
+    await signOut()
+    releaseSend()
+
+    await expect(pending).rejects.toMatchObject({ kind: 'unauthorized' })
+    const settings = await getSettings()
+    expect(settings.token).toBe('')
+    expect(settings.email).toBeNull()
+    expect(hasVerificationEmailNotice()).toBe(false)
+  })
+
+  it('rejects storing an unverified session over an existing local ledger', async () => {
+    await db.meta.put({ key: 'ledger', value: 'u-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' })
+    mockFetch({
+      '/api/v1/auth-config': () =>
+        Response.json({ apiKey: 'test-key', authDomain: 'test.firebaseapp.com', projectId: 'test' }),
+      'accounts:signInWithPassword': () =>
+        Response.json({
+          idToken: 'id-other',
+          refreshToken: 'ref-other',
+          expiresIn: '3600',
+          email: 'other@example.com',
+        }),
+      'accounts:lookup': () =>
+        Response.json({ users: [{ email: 'other@example.com', emailVerified: false }] }),
+    })
+
+    await expect(signIn('other@example.com', 'secret123')).rejects.toMatchObject({ kind: 'wrong_ledger' })
+    expect((await getSettings()).ledger).toBe('u-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')
+  })
+
+  it('preserves a concurrently rotated refresh token during checkEmailVerified', async () => {
+    await db.meta.bulkPut([
+      { key: 'token', value: 'id-old' },
+      { key: 'refresh_token', value: 'ref-1' },
+      { key: 'token_expires_at', value: Date.now() + 3_600_000 },
+      { key: 'email', value: 'alice@example.com' },
+      { key: 'email_verified', value: false },
+    ])
+
+    mockFetch({
+      '/api/v1/auth-config': () =>
+        Response.json({ apiKey: 'test-key', authDomain: 'test.firebaseapp.com', projectId: 'test' }),
+      'securetoken.googleapis.com/v1/token': () =>
+        Response.json({ id_token: 'id-verified', refresh_token: 'ref-2', expires_in: '3600' }),
+      'accounts:lookup': () =>
+        Response.json({ users: [{ email: 'alice@example.com', emailVerified: true }] }),
+      '/api/v1/session': () => {
+        // Simulate a concurrent rotation completing before storeSession writes.
+        void db.meta.put({ key: 'refresh_token', value: 'ref-3' })
+        return Response.json({
+          ledger: 'u-0123456789abcdef0123456789abcdef',
+          email: 'alice@example.com',
+        })
+      },
+    })
+
+    expect(await checkEmailVerified()).toBe(true)
+    expect((await getSettings()).refreshToken).toBe('ref-3')
+  })
+
+  it('maps Firebase TOO_MANY_ATTEMPTS_TRY_LATER to kind busy', async () => {
+    mockFetch({
+      '/api/v1/auth-config': () =>
+        Response.json({ apiKey: 'test-key', authDomain: 'test.firebaseapp.com', projectId: 'test' }),
+      'accounts:signInWithPassword': () =>
+        Response.json({ error: { message: 'TOO_MANY_ATTEMPTS_TRY_LATER : slow down' } }, { status: 400 }),
+    })
+
+    await expect(signIn('alice@example.com', 'secret123')).rejects.toMatchObject({
+      kind: 'busy',
+      source: 'firebase',
+    })
   })
 })
