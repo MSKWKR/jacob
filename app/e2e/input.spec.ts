@@ -1,4 +1,4 @@
-import type { Locator } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { writeFile } from 'node:fs/promises'
 import { expect, test } from './fixtures'
 import { add, connect, goTo, openApp, openEntry, row } from './phone'
@@ -12,6 +12,28 @@ async function checkImeEnter(field: Locator) {
     ),
   )
   expect(prevented).toEqual([true, true, false])
+}
+
+async function holdWriteLock(page: Page) {
+  // Hold a real IndexedDB write lock until we have checked the pending UI.
+  await page.evaluate(() => new Promise<void>((resolve, reject) => {
+    const open = indexedDB.open('jacob-private-ledger')
+    open.onerror = () => reject(open.error)
+    open.onsuccess = () => {
+      const db = open.result
+      const transaction = db.transaction('entries', 'readwrite')
+      const store = transaction.objectStore('entries')
+      let held = true
+      document.addEventListener('release-write', () => { held = false }, { once: true })
+      function read() {
+        if (held) store.get('hold').onsuccess = read
+      }
+      read()
+      db.close()
+      resolve()
+    }
+  }))
+  return () => page.evaluate(() => document.dispatchEvent(new Event('release-write')))
 }
 
 test('composition Enter does not submit auth or expense fields', async ({ page, server }) => {
@@ -36,24 +58,7 @@ test('shows a pending save, ignores repeat submits and reveals the saved row', a
   const draft = page.getByRole('textbox', { name: 'New entry' })
   await draft.fill('Tea 45')
 
-  // Hold a real IndexedDB write lock until we have checked the pending UI.
-  await page.evaluate(() => new Promise<void>((resolve, reject) => {
-    const open = indexedDB.open('jacob-private-ledger')
-    open.onerror = () => reject(open.error)
-    open.onsuccess = () => {
-      const db = open.result
-      const transaction = db.transaction('entries', 'readwrite')
-      const store = transaction.objectStore('entries')
-      let held = true
-      document.addEventListener('release-write', () => { held = false }, { once: true })
-      function read() {
-        if (held) store.get('hold').onsuccess = read
-      }
-      read()
-      db.close()
-      resolve()
-    }
-  }))
+  const releaseAdd = await holdWriteLock(page)
   await page.getByRole('button', { name: 'Add entry', exact: true }).tap()
   await expect(page.getByRole('button', { name: 'Saving…' })).toBeDisabled()
   await draft.evaluate((input: HTMLInputElement) => {
@@ -64,7 +69,7 @@ test('shows a pending save, ignores repeat submits and reveals the saved row', a
     input.form!.requestSubmit()
   })
   await expect(row(page, /Tea/)).toHaveCount(0)
-  await page.evaluate(() => document.dispatchEvent(new Event('release-write')))
+  await releaseAdd()
   await expect(draft).toHaveValue('')
   await expect(page.locator('li[data-added]')).toContainText('Tea')
   await expect(row(page, /Tea/)).toBeInViewport({ ratio: 1 })
@@ -80,43 +85,23 @@ test('shows pending state when saving or deleting in the edit sheet', async ({ p
   await connect(page, server)
   await add(page, 'Tea 45')
 
-  async function holdWriteLock() {
-    await page.evaluate(() => new Promise<void>((resolve, reject) => {
-      const open = indexedDB.open('jacob-private-ledger')
-      open.onerror = () => reject(open.error)
-      open.onsuccess = () => {
-        const db = open.result
-        const transaction = db.transaction('entries', 'readwrite')
-        const store = transaction.objectStore('entries')
-        let held = true
-        document.addEventListener('release-write', () => { held = false }, { once: true })
-        function read() {
-          if (held) store.get('hold').onsuccess = read
-        }
-        read()
-        db.close()
-        resolve()
-      }
-    }))
-  }
-
   let dialog = await openEntry(page, /Tea/)
   await dialog.getByLabel('Amount', { exact: true }).fill('60')
-  await holdWriteLock()
+  const releaseSave = await holdWriteLock(page)
   await dialog.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(dialog.getByRole('button', { name: 'Saving…' })).toBeDisabled()
   await expect(dialog.getByRole('button', { name: 'Cancel', exact: true })).toBeDisabled()
-  await page.evaluate(() => document.dispatchEvent(new Event('release-write')))
+  await releaseSave()
   await expect(dialog).toBeHidden()
   await expect(row(page, /Tea NT\$60/)).toBeVisible()
 
   dialog = await openEntry(page, /Tea/)
   await dialog.getByRole('button', { name: 'Delete', exact: true }).click()
-  await holdWriteLock()
+  const releaseDelete = await holdWriteLock(page)
   await dialog.getByRole('button', { name: 'Yes, delete', exact: true }).click()
   await expect(dialog.getByRole('button', { name: 'Deleting…' })).toBeDisabled()
   await expect(dialog.getByRole('button', { name: 'Keep', exact: true })).toBeDisabled()
-  await page.evaluate(() => document.dispatchEvent(new Event('release-write')))
+  await releaseDelete()
   await expect(dialog).toBeHidden()
   await expect(row(page, /Tea/)).toHaveCount(0)
 })
