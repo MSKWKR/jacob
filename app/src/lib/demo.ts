@@ -52,7 +52,7 @@ const samples: Sample[] = [
   [38, t('Winter jacket', '保暖外套'), 1680, 'Clothes', 'card'],
 ]
 
-const DEMO_SEED_CURSOR = 2
+const DEMO_SEED_CURSOR = 3
 
 function sampleEntries(rows = samples, firstId = 10): Entry[] {
   const now = new Date()
