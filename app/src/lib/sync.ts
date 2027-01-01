@@ -96,7 +96,7 @@ async function apply(
   response: SyncResponse,
   sent: Rows,
   refused: boolean,
-  markBackedUp: boolean,
+  queueEmpty: boolean,
   epoch: number,
   expectedLedger: string,
 ): Promise<boolean> {
@@ -167,10 +167,14 @@ async function apply(
     }
     // Also when refused: this push raises a restored server's rev, maybe past our cursor, and then
     // it would not ask again.
+    let needsPush = !queueEmpty
     if (response.full_resync) {
-      await db.entries.toCollection().modify({ dirty: 1 })
-      await db.item_mappings.toCollection().modify({ dirty: 1 })
-    } else if (markBackedUp) {
+      const entryCount = await db.entries.toCollection().modify({ dirty: 1 })
+      const mappingCount = await db.item_mappings.toCollection().modify({ dirty: 1 })
+      // A full resync replaces the queue. An empty ledger has no re-push.
+      needsPush = entryCount > 0 || mappingCount > 0
+    }
+    if (!refused && !response.has_more && !needsPush) {
       await setMeta('last_backup_at', nowIso())
     }
     return true
@@ -220,12 +224,8 @@ async function exchange(
       throw new ApiError('server', t('The server returned a sync page without advancing its cursor.', '伺服器未更新同步游標，請稍後再試。'))
     }
     hasMore = response.has_more === true
-    const done =
-      !response.full_resync &&
-      !hasMore &&
-      queue.entries.length === 0 &&
-      queue.mappings.length === 0
-    if (!(await apply(response, sent, resynced && response.full_resync, done, epoch, ledger))) {
+    const queueEmpty = queue.entries.length === 0 && queue.mappings.length === 0
+    if (!(await apply(response, sent, resynced && response.full_resync, queueEmpty, epoch, ledger))) {
       return false
     }
     if (response.full_resync) {
@@ -243,6 +243,7 @@ async function exchange(
 
 interface ParsedClassification {
   key: string
+  receivedAt: string
   category: string | null
   status: 'ok' | 'needs_review'
   confidence: number | null
@@ -258,6 +259,7 @@ function parseClassification(key: string, result: unknown): ParsedClassification
   if (!isValidCategory(category) && !(status === 'needs_review' && category === null)) return null
   return {
     key,
+    receivedAt: nowIso(),
     category,
     status,
     confidence:
@@ -311,7 +313,8 @@ async function applyClassifications(
           status: c.status,
           confidence: c.confidence,
           source: c.source ?? entry.source,
-          updated_at: bumpIso(entry.updated_at),
+          // Waiting for the rest of the batch must not win over a later edit on another phone.
+          updated_at: bumpIso(entry.updated_at, c.receivedAt),
           dirty: 1 as const,
         }
       }),
@@ -351,7 +354,7 @@ async function classifyPending(
   }
 
   let changed = false
-  let failure: unknown
+  let failure: ApiError | undefined
   let failed = 0 // consecutive
   const batch: ParsedClassification[] = []
   const flush = async () => {
@@ -378,15 +381,17 @@ async function classifyPending(
       }
     } catch (error) {
       if (epoch !== getSessionEpoch()) return
-      failure ??= error
       failed++
       // A server error may concern this item only; anything else will fail for all of them.
-      if (!(error instanceof ApiError && error.kind === 'server')) break
+      if (!(error instanceof ApiError && error.kind === 'server')) {
+        await flush()
+        throw error
+      }
+      failure ??= error
     }
   }
   await flush()
-  const canExchange = !failure || (failure instanceof ApiError && failure.kind === 'server')
-  if (changed && canExchange && epoch === getSessionEpoch()) await exchange(settings, epoch, signal)
+  if (changed && epoch === getSessionEpoch()) await exchange(settings, epoch, signal)
   if (failure && epoch === getSessionEpoch()) throw failure
 }
 

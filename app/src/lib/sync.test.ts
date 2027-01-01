@@ -246,6 +246,18 @@ describe('sync', () => {
     expect(await db.entries.where('dirty').equals(1).count()).toBe(0)
   })
 
+  it('records a completed full resync when both ledgers are empty', async () => {
+    await setMeta('server_id', 'old-server')
+    await setMeta('last_backup_at', '2026-03-01T00:00:00.000Z')
+    const now = '2026-03-10T12:00:00.000Z'
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(now) })
+
+    expect((await syncNow()).status).toBe('ok')
+    expect(server.syncs).toHaveLength(1)
+    expect(await getMeta('server_id')).toBe(server.serverId)
+    expect(await getMeta('last_backup_at')).toBe(now)
+  })
+
   it('marks at most one full resync per run', async () => {
     // Keeps the follow-up run from firing after this test.
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
@@ -565,6 +577,52 @@ describe('classification', () => {
       dirty: 0,
     })
     expect(await getMeta('last_backup_at')).toBeDefined()
+  })
+
+  it('preserves a remote deletion made after a classification but before its batch is written', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-03-10T12:00:00Z') })
+    await add('tea')
+    await add('coffee')
+    let deletedId = ''
+    server.classify = found('Food')
+    const deletedAt = '2026-03-10T12:00:02.000Z'
+    server.during = (path, call) => {
+      if (path !== '/api/v1/classify') return
+      if (call === 1) {
+        vi.setSystemTime(new Date('2026-03-10T12:00:01Z'))
+      } else {
+        // The other phone deletes whichever item was classified first.
+        const first = server.syncs[0].changes.entries.find((e) => e.item === server.classifyCalls[0].item)!
+        deletedId = first.id
+        server.put({ ...first, deleted: 1, updated_at: deletedAt })
+        vi.setSystemTime(new Date('2026-03-10T12:00:03Z'))
+      }
+    }
+
+    expect((await syncNow()).status).toBe('ok')
+    expect(server.entries.get(deletedId)?.row.deleted).toBe(1)
+    expect(await local(deletedId)).toMatchObject({ deleted: 1, updated_at: deletedAt, dirty: 0 })
+  })
+
+  it.each([
+    [429, 'busy'],
+    [401, 'unauthorized'],
+    [0, 'unreachable'],
+  ])('stops after a terminal failure (%i) even after an earlier server error', async (status, error) => {
+    for (let i = 0; i < 3; i++) await add(`item ${i}`)
+    server.classify = found('Food')
+    server.during = (path, call) => {
+      if (path !== '/api/v1/classify') return
+      if (call === 1) return new Response('', { status: 500 })
+      if (call === 3) {
+        if (status === 0) throw new TypeError('offline')
+        return new Response('', { status })
+      }
+    }
+
+    expect(await syncNow()).toMatchObject({ status: 'error', error })
+    expect(server.syncs).toHaveLength(1)
+    expect(await db.entries.where('dirty').equals(1).toArray()).toMatchObject([{ category: 'Food' }])
   })
 
   it('batches classification writes and still persists results received before a failure', async () => {
