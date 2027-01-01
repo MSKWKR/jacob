@@ -18,8 +18,15 @@ export interface FirebaseWebConfig {
   projectId: string
 }
 
+interface TokenRefresh {
+  epoch: number
+  promise: Promise<string>
+  controller: AbortController
+  waiters: number
+}
+
 let cachedConfig: FirebaseWebConfig | null = null
-let inflightRefresh: { epoch: number; promise: Promise<string>; controller: AbortController } | null = null
+let inflightRefresh: TokenRefresh | null = null
 
 export function clearCachedAuthConfig(): void {
   cachedConfig = null
@@ -30,20 +37,23 @@ onSessionReset(() => {
   inflightRefresh = null
 })
 
-function raceAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
-  if (!signal) return promise
-  if (signal.aborted) {
-    return Promise.reject(
-      new ApiError('unreachable', t('Could not reach Firebase Authentication.', '無法連上 Firebase 驗證服務。')),
-    )
-  }
-  return new Promise<T>((resolve, reject) => {
-    const onAbort = () =>
+function joinRefresh(refresh: TokenRefresh, signal?: AbortSignal): Promise<string> {
+  refresh.waiters++
+  if (!signal) return refresh.promise
+  return new Promise<string>((resolve, reject) => {
+    const onAbort = () => {
+      // Evict before aborting so an immediate reconnect never joins a dead request.
+      refresh.waiters--
+      if (refresh.waiters === 0 && inflightRefresh === refresh) {
+        inflightRefresh = null
+        refresh.controller.abort()
+      }
       reject(
         new ApiError('unreachable', t('Could not reach Firebase Authentication.', '無法連上 Firebase 驗證服務。')),
       )
+    }
     signal.addEventListener('abort', onAbort, { once: true })
-    promise.then(
+    refresh.promise.then(
       (value) => {
         signal.removeEventListener('abort', onAbort)
         resolve(value)
@@ -298,13 +308,14 @@ export async function getValidIdToken(forceRefresh = false, signal?: AbortSignal
 
   // Share one in-flight refresh across concurrent callers so rotated refresh tokens never race.
   if (inflightRefresh && inflightRefresh.epoch === epoch) {
-    return raceAbort(inflightRefresh.promise, signal)
+    return joinRefresh(inflightRefresh, signal)
   }
 
   const controller = new AbortController()
   const current = {
     epoch,
     controller,
+    waiters: 0,
     promise: (async () => {
       const config = await fetchAuthConfig(controller.signal)
       const data = await callFirebaseJson(
@@ -319,7 +330,8 @@ export async function getValidIdToken(forceRefresh = false, signal?: AbortSignal
         throw new ApiError('unauthorized', t('Session expired. Please sign in again.', '登入狀態已過期，請重新登入。'))
       }
       await db.transaction('rw', db.meta, async () => {
-        if (epoch !== getSessionEpoch() || (await getMeta<string>('refresh_token')) !== refreshToken) {
+        const storedToken = await getMeta<string>('refresh_token')
+        if (controller.signal.aborted || epoch !== getSessionEpoch() || storedToken !== refreshToken) {
           throw new ApiError('unauthorized', t('Session expired. Please sign in again.', '登入狀態已過期，請重新登入。'))
         }
         await setMeta('token', nextIdToken)
@@ -334,7 +346,7 @@ export async function getValidIdToken(forceRefresh = false, signal?: AbortSignal
     if (inflightRefresh === current) inflightRefresh = null
   }
   current.promise.then(clear, clear)
-  return raceAbort(current.promise, signal)
+  return joinRefresh(current, signal)
 }
 
 /** Retry an authenticated ledger request once if the server rejects a stale token. */
