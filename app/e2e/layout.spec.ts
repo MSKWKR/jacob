@@ -56,6 +56,37 @@ test('mobile hides the category breakdown on Entries while desktop shows it', as
   await expect(breakdown).toBeVisible()
 })
 
+test('touching an entry hides both adjacent dividers until the press is cancelled', async ({ page, server }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await openApp(page)
+  await connect(page, server)
+  for (const item of ['Tea', 'Coffee', 'Milk']) await add(page, `${item} 30`)
+  await expect(page.locator('li[data-added]')).toHaveCount(0)
+
+  const middle = page.locator('.entry-row').nth(1)
+  await middle.scrollIntoViewIfNeeded()
+  const point = await middle.evaluate((row) => {
+    const box = row.getBoundingClientRect()
+    return { x: box.left + box.width / 2, y: box.top + box.height / 2 }
+  })
+  const dividers = page.locator('.day li + li')
+  const colors = () => dividers.evaluateAll((rows) => rows.map((row) => getComputedStyle(row).borderTopColor))
+  const transparent = 'rgba(0, 0, 0, 0)'
+  // The first divider can still be fading back in after the save highlight.
+  const line = await dividers.last().evaluate((row) => getComputedStyle(row).borderTopColor)
+  expect(line).not.toBe(transparent)
+  await expect.poll(colors).toEqual([line, line])
+
+  const session = await page.context().newCDPSession(page)
+  await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] })
+  await expect.poll(colors).toEqual([transparent, transparent])
+  await expect(middle).not.toHaveCSS('background-color', transparent)
+  await session.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] })
+  await expect.poll(colors).toEqual([line, line])
+  await expect(middle).toHaveCSS('background-color', transparent)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+})
+
 test('entries page paginates with Show more', async ({ page, server }) => {
   await openApp(page)
   await connect(page, server)

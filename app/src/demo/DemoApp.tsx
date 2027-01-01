@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { version } from '../../package.json'
 import { Dashboard } from '../components/Dashboard'
 import { ColorThemePicker } from '../components/ColorThemePicker'
 import { DataFiles } from '../components/DataFiles'
@@ -33,7 +34,10 @@ function Settings() {
           'Photo recognition uses a sample result. You can edit the item before saving.',
           '照片辨識會顯示範例結果，儲存前可修改品項。',
         )}</p>
-        <footer className="credits">{t('Made by MSKWKR', '由 MSKWKR 製作')}</footer>
+        <footer className="credits">
+          {t('Made by MSKWKR', '由 MSKWKR 製作')}
+          <span className="copyright">v{version}</span>
+        </footer>
       </section>
       <div className="preferences-stack">
         <ColorThemePicker />

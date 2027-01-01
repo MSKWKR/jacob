@@ -1,5 +1,5 @@
 import { Icon } from './Icon'
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { categoryLabel, t } from '../lib/locale'
 import { gsap, MOTION, prefersReducedMotion, useGSAP } from '../lib/motion'
 import type { RecentEntries } from '../lib/queries'
@@ -12,9 +12,19 @@ function EntryRow({ entry, added, onOpen }: {
   added: boolean
   onOpen: (e: StoredEntry) => void
 }) {
+  const [pressed, setPressed] = useState(false)
   return (
-    <li data-entry-id={entry.id} data-added={added || undefined}>
-      <button type="button" className="entry-row" onClick={() => onOpen(entry)}>
+    <li data-entry-id={entry.id} data-added={added || undefined} data-pressed={pressed || undefined}>
+      <button
+        type="button"
+        className="entry-row"
+        onPointerDown={(event) => {
+          if (event.isPrimary && event.pointerType === 'touch') setPressed(true)
+        }}
+        onPointerUp={() => setPressed(false)}
+        onPointerCancel={() => setPressed(false)}
+        onClick={() => onOpen(entry)}
+      >
         <CategoryTile category={entry.status === 'pending' ? null : entry.category} />
         <span className="item">{entry.item}</span>
         <span className="num">NT${formatAmount(entry.amount)}</span>
@@ -29,7 +39,7 @@ function EntryRow({ entry, added, onOpen }: {
           {entry.payment_method && <Icon name={entry.payment_method} />}
           {entry.payment_method && PAYMENT_LABELS[entry.payment_method]}
         </span>
-        <Icon name={added ? 'check' : 'next'} />
+        {added && <Icon name="check" />}
       </button>
     </li>
   )
