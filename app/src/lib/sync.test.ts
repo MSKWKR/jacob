@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { db, getMeta, setMeta } from './db'
 import { addEntry, deleteEntry, setCategory, updateEntry } from './entries'
 import { getCategories } from './settings'
-import { getSnapshot, requestSync, subscribe, syncNow } from './sync'
+import { abortSync, getSnapshot, requestSync, subscribe, syncNow } from './sync'
 import { FakeServer, resetDb, setTestDevice } from './testing'
 import type { Entry } from './types'
 
@@ -244,6 +244,18 @@ describe('sync', () => {
     expect(other.syncs[1].server_id).toBe(other.serverId)
     expect(other.entries.size).toBe(4)
     expect(await db.entries.where('dirty').equals(1).count()).toBe(0)
+  })
+
+  it('records a completed full resync when both ledgers are empty', async () => {
+    await setMeta('server_id', 'old-server')
+    await setMeta('last_backup_at', '2026-03-01T00:00:00.000Z')
+    const now = '2026-03-10T12:00:00.000Z'
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(now) })
+
+    expect((await syncNow()).status).toBe('ok')
+    expect(server.syncs).toHaveLength(1)
+    expect(await getMeta('server_id')).toBe(server.serverId)
+    expect(await getMeta('last_backup_at')).toBe(now)
   })
 
   it('marks at most one full resync per run', async () => {
@@ -565,5 +577,104 @@ describe('classification', () => {
       dirty: 0,
     })
     expect(await getMeta('last_backup_at')).toBeDefined()
+  })
+
+  it('preserves a remote deletion made after a classification but before its batch is written', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-03-10T12:00:00Z') })
+    await add('tea')
+    await add('coffee')
+    let deletedId = ''
+    server.classify = found('Food')
+    const deletedAt = '2026-03-10T12:00:02.000Z'
+    server.during = (path, call) => {
+      if (path !== '/api/v1/classify') return
+      if (call === 1) {
+        vi.setSystemTime(new Date('2026-03-10T12:00:01Z'))
+      } else {
+        // The other phone deletes whichever item was classified first.
+        const first = server.syncs[0].changes.entries.find((e) => e.item === server.classifyCalls[0].item)!
+        deletedId = first.id
+        server.put({ ...first, deleted: 1, updated_at: deletedAt })
+        vi.setSystemTime(new Date('2026-03-10T12:00:03Z'))
+      }
+    }
+
+    expect((await syncNow()).status).toBe('ok')
+    expect(server.entries.get(deletedId)?.row.deleted).toBe(1)
+    expect(await local(deletedId)).toMatchObject({ deleted: 1, updated_at: deletedAt, dirty: 0 })
+  })
+
+  it.each([
+    [429, 'busy'],
+    [401, 'unauthorized'],
+    [0, 'unreachable'],
+  ])('stops after a terminal failure (%i) even after an earlier server error', async (status, error) => {
+    for (let i = 0; i < 3; i++) await add(`item ${i}`)
+    server.classify = found('Food')
+    server.during = (path, call) => {
+      if (path !== '/api/v1/classify') return
+      if (call === 1) return new Response('', { status: 500 })
+      if (call === 3) {
+        if (status === 0) throw new TypeError('offline')
+        return new Response('', { status })
+      }
+    }
+
+    expect(await syncNow()).toMatchObject({ status: 'error', error })
+    expect(server.syncs).toHaveLength(1)
+    expect(await db.entries.where('dirty').equals(1).toArray()).toMatchObject([{ category: 'Food' }])
+  })
+
+  it('batches classification writes and still persists results received before a failure', async () => {
+    for (let i = 0; i < 12; i++) await add(`item ${i}`)
+    server.classify = found('Food')
+    server.during = (path, call) =>
+      path === '/api/v1/classify' && call === 11 ? new Response('', { status: 429 }) : undefined
+    const txSpy = vi.spyOn(db, 'transaction')
+    try {
+      expect(await syncNow()).toMatchObject({ status: 'error', error: 'busy' })
+    } finally {
+      txSpy.mockRestore()
+    }
+
+    // First 8 flush in one batch, items 9-10 flush on exit after item 11 aborts the loop.
+    const classified = (await db.entries.toArray()).filter((e) => e.status === 'ok')
+    expect(classified).toHaveLength(10)
+    // Does not hammer the server with a follow-up exchange after a 429 rate-limit failure.
+    expect(server.syncs).toHaveLength(1)
+    // Far fewer write transactions than the 10 individual classifications.
+    const rwCalls = txSpy.mock.calls.filter(([mode]) => mode === 'rw')
+    expect(rwCalls.length).toBeLessThanOrEqual(4)
+  })
+
+  it('aborts a hanging sync immediately when going offline without running a queued retry', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        (_url: string, init: RequestInit) =>
+          new Promise((_resolve, reject) => {
+            init.signal?.addEventListener('abort', () => reject(new Error('aborted')))
+          }),
+      ),
+    )
+    const run = syncNow()
+    void syncNow() // Queues a follow-up pass.
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1), { interval: 0 })
+    abortSync()
+    expect(await run).toMatchObject({ status: 'error', error: 'unreachable' })
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('cancels a pending debounced requestSync when syncNow runs immediately', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    await add('coffee')
+    server.classify = found('Food')
+    requestSync()
+    const run = syncNow()
+    await vi.advanceTimersByTimeAsync(2000)
+    vi.useRealTimers()
+    expect((await run).status).toBe('ok')
+    // Only the initial push + post-classify push (no redundant pass from the stale debounce timer).
+    expect(server.syncs).toHaveLength(2)
   })
 })

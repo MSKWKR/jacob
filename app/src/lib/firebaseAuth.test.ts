@@ -232,4 +232,77 @@ describe('firebaseAuth', () => {
     expect(await db.meta.get('cursor')).toBeUndefined()
     expect((await getSettings()).ledger).toBeNull()
   })
+
+  async function stallFirstRefresh() {
+    await db.meta.bulkPut([
+      { key: 'token', value: 'id-expired' },
+      { key: 'refresh_token', value: 'ref-old' },
+      { key: 'token_expires_at', value: 0 },
+    ])
+    let started!: (signal: AbortSignal) => void
+    const refreshStarted = new Promise<AbortSignal>((resolve) => { started = resolve })
+    let release!: () => void
+    let calls = 0
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+        if (String(input).includes('/api/v1/auth-config')) {
+          return Response.json({ apiKey: 'test-key', authDomain: 'test.firebaseapp.com', projectId: 'test' })
+        }
+        if (!String(input).includes('securetoken.googleapis.com/v1/token')) {
+          throw new Error('Unexpected request')
+        }
+        if (++calls === 1) {
+          await new Promise<void>((resolve, reject) => {
+            release = resolve
+            const signal = init!.signal!
+            signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true })
+            started(signal)
+          })
+        }
+        return Response.json({ id_token: 'id-fresh', refresh_token: 'ref-rotated', expires_in: '3600' })
+      }),
+    )
+    return { refreshStarted, release: () => release(), calls: () => calls }
+  }
+
+  it('shares one token refresh across concurrent callers even when refresh_token rotates', async () => {
+    const refresh = await stallFirstRefresh()
+    const first = getValidIdToken()
+    const second = getValidIdToken()
+    await refresh.refreshStarted
+    refresh.release()
+
+    expect(await Promise.all([first, second])).toEqual(['id-fresh', 'id-fresh'])
+    expect(refresh.calls()).toBe(1)
+    expect((await getSettings()).refreshToken).toBe('ref-rotated')
+  })
+
+  it('aborts the stalled refresh when its last caller leaves and reconnects immediately', async () => {
+    const refresh = await stallFirstRefresh()
+    const controller = new AbortController()
+    const pending = getValidIdToken(false, controller.signal)
+    const signal = await refresh.refreshStarted
+    controller.abort()
+    await expect(pending).rejects.toMatchObject({ kind: 'unreachable' })
+    expect(signal.aborted).toBe(true)
+    expect(await getValidIdToken()).toBe('id-fresh')
+    expect(refresh.calls()).toBe(2)
+  })
+
+  it('keeps the refresh alive for another caller when one cancels', async () => {
+    const refresh = await stallFirstRefresh()
+    const remaining = getValidIdToken()
+    const signal = await refresh.refreshStarted
+    const controller = new AbortController()
+    const listening = vi.spyOn(controller.signal, 'addEventListener')
+    const leaving = getValidIdToken(false, controller.signal)
+    await vi.waitFor(() => expect(listening).toHaveBeenCalled(), { interval: 0 })
+    controller.abort()
+    await expect(leaving).rejects.toMatchObject({ kind: 'unreachable' })
+    expect(signal.aborted).toBe(false)
+    refresh.release()
+    expect(await remaining).toBe('id-fresh')
+    expect(refresh.calls()).toBe(1)
+  })
 })

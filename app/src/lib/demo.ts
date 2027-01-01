@@ -52,7 +52,11 @@ const samples: Sample[] = [
   [38, t('Winter jacket', '保暖外套'), 1680, 'Clothes', 'card'],
 ]
 
-const DEMO_SEED_CURSOR = 2
+// A new month refreshes the demo so the previous-month comparison has daily entries.
+function demoSeedCursor(): number {
+  const now = new Date()
+  return now.getFullYear() * 12 + now.getMonth() + 4
+}
 
 function sampleEntries(rows = samples, firstId = 10): Entry[] {
   const now = new Date()
@@ -63,6 +67,29 @@ function sampleEntries(rows = samples, firstId = 10): Entry[] {
     const timestamp = new Date(day.getTime() - index * 1000).toISOString()
     return {
       id: `00000000-0000-4000-8000-${String(firstId + index).padStart(12, '0')}`,
+      item, amount, category, payment_method, occurred_on, created_at: timestamp, updated_at: timestamp,
+      status: 'ok', source: 'user', confidence: null, deleted: 0, dedupe_key: null,
+    }
+  })
+}
+
+function previousMonthEntries(): Entry[] {
+  const now = new Date()
+  const lastDay = new Date(now.getFullYear(), now.getMonth(), 0)
+  const examples: Sample[] = [
+    [0, t('Breakfast', '早餐'), 85, 'Food', 'cash'],
+    [0, t('Bus fare', '公車'), 30, 'Transportation', 'card'],
+    [0, t('Groceries', '超市採買'), 320, 'Food', 'card'],
+    [0, t('Coffee', '咖啡'), 95, 'Food', 'cash'],
+  ]
+  const timestamp = now.toISOString()
+  return Array.from({ length: lastDay.getDate() }, (_, index) => {
+    const day = new Date(lastDay.getFullYear(), lastDay.getMonth(), index + 1)
+    const occurred_on = localToday(day)
+    const [, item, amount, category, payment_method] = examples[index % examples.length]
+    const id = occurred_on.replaceAll('-', '')
+    return {
+      id: `00000000-0000-4000-8001-0000${id}`,
       item, amount, category, payment_method, occurred_on, created_at: timestamp, updated_at: timestamp,
       status: 'ok', source: 'user', confidence: null, deleted: 0, dedupe_key: null,
     }
@@ -96,17 +123,19 @@ export function demoResponse(path: string, body: unknown): unknown {
     case '/api/v1/session':
       return { ledger: 'demo', email: 'demo@jacob.local' }
     case '/api/v1/sync': {
+      const cursor = demoSeedCursor()
       const since =
         typeof body === 'object' && body !== null && 'since' in body && typeof body.since === 'number'
           ? body.since
           : null
       return {
-        cursor: DEMO_SEED_CURSOR,
+        cursor,
         server_id: 'demo',
         full_resync: false,
         has_more: false,
         changes: {
-          entries: since === null || since < DEMO_SEED_CURSOR ? sampleEntries() : [],
+          entries: since === null || since < cursor
+            ? [...sampleEntries(), ...previousMonthEntries()] : [],
           item_mappings: [],
         },
         categories: categories.map(({ name }) => name),

@@ -28,6 +28,10 @@ export async function getSettings(): Promise<Settings> {
   }))
 }
 
+export async function getLastPaymentMethod(): Promise<PaymentMethod | null> {
+  return (await getMeta<PaymentMethod>('last_payment_method')) ?? null
+}
+
 /** Saves only the fields given. */
 export async function saveSettings(patch: Pick<Settings, 'lastPaymentMethod'>): Promise<void> {
   await db.transaction('rw', db.meta, async () => {

@@ -1,9 +1,9 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { daysSinceBackup, getBackupStatus, isStale } from './backupStatus'
 import { db, setMeta } from './db'
 import { addEntry, deleteEntry, setCategory, updateEntry } from './entries'
 import { dirtyCount, entriesForMonth, needsReview, recentEntries, spendingOverview, summaryForMonth } from './queries'
-import { getCategories, getSettings, saveSettings } from './settings'
+import { getCategories, getLastPaymentMethod, getSettings, saveSettings } from './settings'
 import { resetDb } from './testing'
 import { ValidationError } from './validate'
 
@@ -185,7 +185,9 @@ describe('queries', () => {
 
 describe('settings', () => {
   it('stores settings and falls back to bundled categories', async () => {
+    expect(await getLastPaymentMethod()).toBeNull()
     await saveSettings({ lastPaymentMethod: 'cod' })
+    expect(await getLastPaymentMethod()).toBe('cod')
     expect(await getSettings()).toEqual({
       token: '',
       refreshToken: '',
@@ -219,5 +221,17 @@ describe('backup status', () => {
     await add('b')
     await db.entries.update(entry.id, { created_at: over3 })
     expect(await getBackupStatus(now)).toEqual({ lastBackupAt: null, days: 3, stale: true })
+  })
+
+  it('skips scanning entries once a backup timestamp is recorded', async () => {
+    await add('a')
+    await setMeta('last_backup_at', exactly3)
+    const eachSpy = vi.spyOn(db.entries, 'each')
+    try {
+      expect(await getBackupStatus(now)).toEqual({ lastBackupAt: exactly3, days: 3, stale: false })
+      expect(eachSpy).not.toHaveBeenCalled()
+    } finally {
+      eachSpy.mockRestore()
+    }
   })
 })
