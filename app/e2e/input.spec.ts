@@ -224,6 +224,9 @@ test('touch pans the edit sheet vertically only and keeps the entries page in pl
   await connect(page, server)
   for (let index = 0; index < 8; index++) await add(page, `Tea ${index} 90`)
 
+  // Let the final save finish scrolling and highlighting before measuring the sheet's effect.
+  await expect(page.locator('li[data-added]')).toContainText('Tea 7')
+  await expect(page.locator('li[data-added]')).toHaveCount(0)
   await row(page, /Tea 7/).evaluate((button) => button.scrollIntoView({ block: 'center' }))
   const scrollArea = page.locator('.app-scroll')
   const headerTop = () => page.locator('header').evaluate((header) => header.getBoundingClientRect().top)
