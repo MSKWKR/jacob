@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { categoryLabel, t } from '../lib/locale'
 import { normalize } from '../lib/normalize'
 import { recentEntries } from '../lib/queries'
@@ -11,12 +11,13 @@ import { useCachedLiveQuery } from './useCachedLiveQuery'
 
 const PAGE = 20
 
-export function Ledger({ today }: { today: string }) {
+export function Ledger({ today, addedId }: { today: string; addedId: string | null }) {
   const [limit, setLimit] = useState(PAGE)
   const [searching, setSearching] = useState(false)
   const [term, setTerm] = useState('')
   const [filter, setFilter] = useState('')
   const [editing, setEditing] = useState<StoredEntry | null>(null)
+  const [dismissedId, setDismissedId] = useState<string | null>(null)
   const categories = useCachedLiveQuery('categories', getCategories) ?? []
   const query = normalize(term)
   const active = Boolean(query || filter)
@@ -29,10 +30,25 @@ export function Ledger({ today }: { today: string }) {
   const all = t('All categories', '所有類別')
   const search = t('Search entries', '搜尋支出')
 
+  // Start the highlight clock only once the live query contains the saved entry.
+  const highlight = addedId !== dismissedId && recent?.entries.some((e) => e.id === addedId)
+    ? addedId : null
+  useEffect(() => {
+    if (!highlight) return
+    const timer = window.setTimeout(() => setDismissedId(highlight), 1800)
+    return () => window.clearTimeout(timer)
+  }, [highlight])
+
+  function changeLimit(next: number) {
+    // A filter change or Show more must not replay a previous save.
+    setDismissedId(addedId)
+    setLimit(next)
+  }
+
   function closeSearch() {
     setTerm('')
     setSearching(false)
-    setLimit(PAGE)
+    changeLimit(PAGE)
   }
 
   return (
@@ -44,7 +60,7 @@ export function Ledger({ today }: { today: string }) {
             <input type="search" autoFocus aria-label={search} placeholder={search}
               value={term} onChange={(event) => {
                 setTerm(event.target.value)
-                setLimit(PAGE)
+                changeLimit(PAGE)
               }}
               onKeyDown={(event) => {
                 if (event.key === 'Escape' && !event.nativeEvent.isComposing) closeSearch()
@@ -66,7 +82,7 @@ export function Ledger({ today }: { today: string }) {
           <select aria-label={t('Filter by category', '依類別篩選')} value={filter}
             onChange={(event) => {
               setFilter(event.target.value)
-              setLimit(PAGE)
+              changeLimit(PAGE)
             }}>
             <option value="">{all}</option>
             {categories.map((name) => <option key={name} value={name}>{categoryLabel(name)}</option>)}
@@ -75,7 +91,8 @@ export function Ledger({ today }: { today: string }) {
       </div>
       {recent && (active && !recent.entries.length
         ? <p className="empty">{t('No matching entries.', '沒有符合的支出。')}</p>
-        : <EntryList recent={recent} today={today} onOpen={setEditing} onMore={() => setLimit(limit + PAGE)} />)}
+        : <EntryList recent={recent} today={today} addedId={highlight}
+            onOpen={setEditing} onMore={() => changeLimit(limit + PAGE)} />)}
       {editing && <EditSheet key={editing.id} entry={editing} categories={categories} onClose={() => setEditing(null)} />}
     </section>
   )

@@ -7,9 +7,13 @@ import type { StoredEntry } from '../lib/types'
 import { CategoryTile } from './CategoryTile'
 import { formatAmount, formatDay, PAYMENT_LABELS } from './format'
 
-function EntryRow({ entry, onOpen }: { entry: StoredEntry; onOpen: (e: StoredEntry) => void }) {
+function EntryRow({ entry, added, onOpen }: {
+  entry: StoredEntry
+  added: boolean
+  onOpen: (e: StoredEntry) => void
+}) {
   return (
-    <li data-entry-id={entry.id}>
+    <li data-entry-id={entry.id} data-added={added || undefined}>
       <button type="button" className="entry-row" onClick={() => onOpen(entry)}>
         <CategoryTile category={entry.status === 'pending' ? null : entry.category} />
         <span className="item">{entry.item}</span>
@@ -25,7 +29,7 @@ function EntryRow({ entry, onOpen }: { entry: StoredEntry; onOpen: (e: StoredEnt
           {entry.payment_method && <Icon name={entry.payment_method} />}
           {entry.payment_method && PAYMENT_LABELS[entry.payment_method]}
         </span>
-        <Icon name="next" />
+        <Icon name={added ? 'check' : 'next'} />
       </button>
     </li>
   )
@@ -33,49 +37,41 @@ function EntryRow({ entry, onOpen }: { entry: StoredEntry; onOpen: (e: StoredEnt
 
 export function EntryList({
   recent,
+  addedId,
   today,
   onOpen,
   onMore,
 }: {
   recent: RecentEntries
+  addedId: string | null
   today: string
   onOpen: (entry: StoredEntry) => void
   onMore: () => void
 }) {
   const section = useRef<HTMLElement>(null)
-  const seen = useRef<Set<string> | null>(null)
-  const idsKey = recent.entries.map((e) => e.id).join(',')
 
   useGSAP(
     () => {
-      const currentIds = recent.entries.map((e) => e.id)
-      if (seen.current === null) {
-        seen.current = new Set(currentIds)
-        return
-      }
-      const added = currentIds.filter((id) => !seen.current!.has(id))
-      seen.current = new Set(currentIds)
-      // Animate only brand-new entries inserted during this session (not bulk pagination).
-      if (added.length === 0 || added.length > 3 || prefersReducedMotion() || !section.current) {
-        return
-      }
-      const targets = added
-        .map((id) => section.current!.querySelector<HTMLElement>(`li[data-entry-id="${CSS.escape(id)}"]`))
-        .filter((el): el is HTMLElement => el !== null)
-      if (targets.length === 0) return
-      gsap.fromTo(
-        targets,
-        { opacity: 0 },
-        {
-          opacity: 1,
-          duration: 0.18,
-          ease: MOTION.easeOut,
-          overwrite: 'auto',
-          clearProps: 'opacity',
-        },
-      )
+      const row = section.current?.querySelector<HTMLElement>('li[data-added]')
+      if (!row) return
+      const reduced = prefersReducedMotion()
+      // Native centering stops at the scroll boundary when there are too few rows.
+      row.scrollIntoView({ block: 'center', behavior: reduced ? 'instant' : 'smooth' })
+      if (reduced) return
+
+      // Start the hop when the row comes into view, even for a backdated entry.
+      const hop = gsap.timeline({ paused: true })
+        .to(row, { y: -6, duration: 0.12, ease: MOTION.easeOut })
+        .to(row, { y: 0, duration: 0.16, ease: MOTION.easeInOut, clearProps: 'transform' })
+      const observer = new IntersectionObserver(([entry]) => {
+        if (entry.intersectionRatio < 0.9) return
+        observer.disconnect()
+        hop.play()
+      }, { threshold: 0.9 })
+      observer.observe(row)
+      return () => observer.disconnect()
     },
-    { scope: section, dependencies: [idsKey] },
+    { scope: section, dependencies: [addedId], revertOnUpdate: true },
   )
 
   if (recent.entries.length === 0) {
@@ -101,7 +97,7 @@ export function EntryList({
           </h2>
           <ul>
             {entries.map((entry) => (
-              <EntryRow key={entry.id} entry={entry} onOpen={onOpen} />
+              <EntryRow key={entry.id} entry={entry} added={entry.id === addedId} onOpen={onOpen} />
             ))}
           </ul>
         </div>

@@ -1,7 +1,7 @@
 {
   "name": "jacob",
   "private": true,
-  "version": "1.4.2",
+  "version": "1.4.4",
   "type": "module",
   "engines": {
     "node": ">=22.12"

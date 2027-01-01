@@ -9,14 +9,16 @@ const METHODS = Object.keys(PAYMENT_LABELS) as PaymentMethod[]
 export function PaymentChips({
   value,
   onChange,
+  disabled = false,
 }: {
   value: PaymentMethod | null
   onChange: (value: PaymentMethod) => void
+  disabled?: boolean
 }) {
   const name = useId()
 
   return (
-    <fieldset className="chips">
+    <fieldset className="chips" disabled={disabled}>
       <legend className="sr-only">{t('Payment', '付款方式')}</legend>
       {METHODS.map((method) => (
         <label key={method}>

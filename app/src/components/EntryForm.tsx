@@ -7,9 +7,9 @@ import { addEntry } from '../lib/entries'
 import { gsap, MOTION, prefersReducedMotion, useGSAP } from '../lib/motion'
 import { parseEntry } from '../lib/parseEntry'
 import { identifyPhoto, shrinkPhoto, type PhotoState } from '../lib/photo'
-import { getSettings, saveSettings } from '../lib/settings'
+import { getSettings } from '../lib/settings'
 import { requestSync } from '../lib/sync'
-import type { PaymentMethod } from '../lib/types'
+import type { PaymentMethod, StoredEntry } from '../lib/types'
 import { toFormError, type FormError } from './errors'
 import { keepImeEnter } from './keepImeEnter'
 import { FieldError } from './FieldError'
@@ -21,7 +21,11 @@ import { VoiceInput } from './VoiceInput'
 
 const demo = import.meta.env.MODE === 'demo'
 
-export function EntryForm({ today, autoFocus }: { today: string; autoFocus: boolean }) {
+export function EntryForm({ today, autoFocus, onAdded }: {
+  today: string
+  autoFocus: boolean
+  onAdded: (id: string) => void
+}) {
   const [text, setText] = useState('')
   const [picked, setPicked] = useState<PaymentMethod | null>(null)
   // A chosen date lasts for the day it was chosen on; after that the field is "today" again.
@@ -29,6 +33,7 @@ export function EntryForm({ today, autoFocus }: { today: string; autoFocus: bool
   const [error, setError] = useState<FormError | null>(null)
   const [missing, setMissing] = useState(false)
   const [added, setAdded] = useState('')
+  const [saving, setSaving] = useState(false)
   const [photo, setPhoto] = useState<{ turn: number; state: PhotoState } | null>(null)
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const busy = useRef(false)
@@ -122,6 +127,7 @@ export function EntryForm({ today, autoFocus }: { today: string; autoFocus: bool
   const payment = picked ?? settings?.lastPaymentMethod ?? (demo ? 'cash' : null)
   const date = chosen?.on === today ? chosen.date : today
   const parsed = parseEntry(text)
+  const savingLabel = t('Saving…', '儲存中…')
 
   function fillDraft(value: string) {
     currentText.current = value
@@ -129,6 +135,14 @@ export function EntryForm({ today, autoFocus }: { today: string; autoFocus: bool
     setMissing(false)
     setError(null)
     setAdded('')
+  }
+
+  function showAdded(entry: StoredEntry) {
+    setPicked(entry.payment_method)
+    setChosen(null)
+    setMissing(false)
+    setAdded(t(`Added ${entry.item}, ${formatAmount(entry.amount)}`, `已新增 ${entry.item}，${formatAmount(entry.amount)}`))
+    onAdded(entry.id)
   }
 
   async function submit(event: FormEvent) {
@@ -158,33 +172,32 @@ export function EntryForm({ today, autoFocus }: { today: string; autoFocus: bool
       return
     }
     busy.current = true
+    setSaving(true)
+    // End touch keyboard composition before clearing the draft and revealing the row.
+    const touch = window.matchMedia('(pointer: coarse)').matches
+    if (touch) input.current?.blur()
     setError(null)
     setAdded('')
     const now = localToday()
     try {
-      await addEntry({
+      const created = await addEntry({
         ...parsed,
         payment_method: payment,
         occurred_on: chosen?.on === now ? chosen.date : now,
       })
       // Render the empty box before another submit is accepted.
       flushSync(() => {
-        if (currentText.current === text) {
-          currentText.current = ''
-          setText('')
-        }
-        setPicked(payment)
-        setChosen(null)
-        setMissing(false)
-        setAdded(t(`Added ${parsed.item}, ${formatAmount(parsed.amount)}`, `已新增 ${parsed.item}，${formatAmount(parsed.amount)}`))
+        currentText.current = ''
+        setText('')
+        showAdded(created)
       })
-      input.current?.focus()
+      if (!touch) input.current?.focus({ preventScroll: true })
       requestSync()
-      await saveSettings({ lastPaymentMethod: payment })
     } catch (failure) {
       setError(toFormError(failure))
     } finally {
       busy.current = false
+      setSaving(false)
     }
   }
 
@@ -201,7 +214,10 @@ export function EntryForm({ today, autoFocus }: { today: string; autoFocus: bool
           ref={input}
           type="text"
           value={text}
-          onChange={(e) => fillDraft(e.target.value)}
+          readOnly={saving}
+          onChange={(e) => {
+            if (!busy.current) fillDraft(e.target.value)
+          }}
           autoFocus={autoFocus}
           enterKeyHint="done"
           autoCapitalize="off"
@@ -214,12 +230,12 @@ export function EntryForm({ today, autoFocus }: { today: string; autoFocus: bool
         <button
           type="submit"
           className="primary"
-          // Keeps the keyboard open when tapping Add.
-          onMouseDown={(e) => e.preventDefault()}
+          disabled={saving || Boolean(added && !text)}
+          aria-busy={saving}
         >
-          <Icon name="plus" />{t('Add entry', '新增')}
+          {saving ? savingLabel : <><Icon name="plus" />{t('Add entry', '新增')}</>}
         </button>
-        <PaymentChips value={payment} onChange={setPicked} />
+        <PaymentChips value={payment} onChange={setPicked} disabled={saving} />
         {/* The native field lies invisibly on top, so a tap still opens the phone's date picker. */}
         <div className="date-field">
           <Icon name="calendar" />
@@ -227,6 +243,7 @@ export function EntryForm({ today, autoFocus }: { today: string; autoFocus: bool
           <Icon name="down" />
           <input
             type="date"
+            disabled={saving}
             aria-label={t('Date', '日期')}
             value={date}
             onChange={(e) =>
@@ -244,17 +261,17 @@ export function EntryForm({ today, autoFocus }: { today: string; autoFocus: bool
         ) : text.trim() ? (
           t('End with a price, like bento 90.', '請在最後輸入金額，例如「便當 90」。')
         ) : added && !missing ? (
-          added
+          <span className="added-confirmation"><Icon name="check" />{added}</span>
         ) : null}
       </p>
       <VoiceInput
         leading={
-          <button type="button" title={t('Photo', '拍照')} onClick={() => camera.current?.click()}>
+          <button type="button" disabled={saving} title={t('Photo', '拍照')} onClick={() => camera.current?.click()}>
             <Icon name="camera" /><span className="sr-only">{t('Photo', '拍照')}</span>
           </button>
         }
         onDraft={(value) => {
-          if (currentText.current !== text) return false
+          if (busy.current || currentText.current !== text) return false
           fillDraft(value)
           return true
         }}
@@ -274,7 +291,7 @@ export function EntryForm({ today, autoFocus }: { today: string; autoFocus: bool
         }}
       />
       <p className="sr-only" role="status">
-        {added || (missing ? t('No amount found. Type an item and a price.', '請輸入品項和金額。') : '')}
+        {saving ? savingLabel : added || (missing ? t('No amount found. Type an item and a price.', '請輸入品項和金額。') : '')}
       </p>
       <FieldError error={error} field="item" />
       <FieldError error={error} field="amount" />
@@ -290,12 +307,7 @@ export function EntryForm({ today, autoFocus }: { today: string; autoFocus: bool
           initialPayment={payment}
           initialDate={date}
           onRetake={() => camera.current?.click()}
-          onSaved={(summary, savedPayment) => {
-            setPicked(savedPayment)
-            setChosen(null)
-            setMissing(false)
-            setAdded(summary)
-          }}
+          onSaved={showAdded}
           onClose={closePhoto}
         />
       )}

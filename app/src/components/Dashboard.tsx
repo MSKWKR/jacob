@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { monthOf } from '../lib/dates'
 import { categoryLabel, locale, t } from '../lib/locale'
 import { summaryForMonth } from '../lib/queries'
@@ -63,6 +64,7 @@ export function Dashboard({ today, autoFocus = false, onSummary }: {
   autoFocus?: boolean
   onSummary: () => void
 }) {
+  const [addedId, setAddedId] = useState<string | null>(null)
   const month = monthOf(today)
   const summary = useCachedLiveQuery(
     `summary:${month}`,
@@ -73,10 +75,10 @@ export function Dashboard({ today, autoFocus = false, onSummary }: {
     <div className="dashboard">
       <SpendingCard total={summary?.total ?? 0} today={today} onSummary={onSummary} />
       <div className="entry-tools">
-        <EntryForm today={today} autoFocus={autoFocus} />
+        <EntryForm today={today} autoFocus={autoFocus} onAdded={setAddedId} />
         {summary && summary.total > 0 && <Breakdown summary={summary} />}
       </div>
-      <Ledger today={today} />
+      <Ledger today={today} addedId={addedId} />
     </div>
   )
 }

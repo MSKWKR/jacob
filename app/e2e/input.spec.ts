@@ -29,6 +29,108 @@ test('composition Enter does not submit auth or expense fields', async ({ page, 
   await expect(row(page, /Tea NT\$90/)).toBeVisible()
 })
 
+test('shows a pending save, ignores repeat submits and reveals the saved row', async ({ page, server }) => {
+  await page.setViewportSize({ width: 390, height: 460 })
+  await openApp(page)
+  await connect(page, server)
+  const draft = page.getByRole('textbox', { name: 'New entry' })
+  await draft.fill('Tea 45')
+
+  // Hold a real IndexedDB write lock until we have checked the pending UI.
+  await page.evaluate(() => new Promise<void>((resolve, reject) => {
+    const open = indexedDB.open('jacob-private-ledger')
+    open.onerror = () => reject(open.error)
+    open.onsuccess = () => {
+      const db = open.result
+      const transaction = db.transaction('entries', 'readwrite')
+      const store = transaction.objectStore('entries')
+      let held = true
+      document.addEventListener('release-write', () => { held = false }, { once: true })
+      function read() {
+        if (held) store.get('hold').onsuccess = read
+      }
+      read()
+      db.close()
+      resolve()
+    }
+  }))
+  await page.getByRole('button', { name: 'Add entry', exact: true }).tap()
+  await expect(page.getByRole('button', { name: 'Saving…' })).toBeDisabled()
+  await draft.evaluate((input: HTMLInputElement) => {
+    // Simulate a late composition update and another submit while the write waits.
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+    setter.call(input, 'Tea 45 ')
+    input.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true }))
+    input.form!.requestSubmit()
+  })
+  await expect(row(page, /Tea/)).toHaveCount(0)
+  await page.evaluate(() => document.dispatchEvent(new Event('release-write')))
+  await expect(draft).toHaveValue('')
+  await expect(page.locator('li[data-added]')).toContainText('Tea')
+  await expect(row(page, /Tea/)).toBeInViewport({ ratio: 1 })
+  await expect(page.locator('li[data-added]')).toHaveCount(0)
+  await expect(row(page, /Tea/)).toHaveCount(1)
+  // Intentionally entering the same expense again should still work.
+  await add(page, 'Tea 45')
+  await expect(row(page, /Tea/)).toHaveCount(2)
+})
+
+test('centers a saved entry as far as the available scroll range allows', async ({ page, server }) => {
+  await page.setViewportSize({ width: 390, height: 540 })
+  await openApp(page)
+  await connect(page, server)
+  const area = page.locator('.app-scroll')
+  await add(page, 'First 30')
+  await expect(row(page, /First/)).toBeInViewport({ ratio: 1 })
+  await expect.poll(() => area.evaluate((el) =>
+    Math.abs(el.scrollHeight - el.clientHeight - el.scrollTop),
+  )).toBeLessThan(1)
+
+  for (let i = 0; i < 4; i++) await add(page, `Tea ${i} 30`)
+  await add(page, 'Coffee 75')
+  await expect.poll(() => row(page, /Coffee/).evaluate((button) => {
+    const view = button.closest('.app-scroll')!.getBoundingClientRect()
+    const item = button.getBoundingClientRect()
+    return Math.abs((item.top + item.bottom - view.top - view.bottom) / 2)
+  })).toBeLessThan(1)
+})
+
+test('failed saves keep the draft, and reduced motion still reveals a backdated entry', async ({ page, server }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.setViewportSize({ width: 390, height: 460 })
+  await openApp(page)
+  await connect(page, server)
+  await add(page, 'Tea 45')
+  const draft = page.getByRole('textbox', { name: 'New entry' })
+  const invalid = 'x'.repeat(501) + ' 30'
+  await draft.fill(invalid)
+  await draft.press('Enter')
+  await expect(page.getByRole('alert')).toContainText('at most 500')
+  await expect(draft).toHaveValue(invalid)
+  await page.getByLabel('Date', { exact: true }).fill('2020-09-30')
+  await add(page, 'Cake 30')
+  const added = page.locator('li[data-added]')
+  await expect(added).toContainText('Cake')
+  await expect(added).toBeInViewport({ ratio: 1 })
+  await expect(added).toHaveCSS('transform', 'none')
+  await expect(page.locator('#entry-preview')).toHaveText('Added Cake, 30')
+})
+
+test('a filtered-out save is confirmed without clearing the search or replaying the cue', async ({ page, server }) => {
+  await openApp(page)
+  await connect(page, server)
+  await page.getByRole('button', { name: 'Search entries' }).click()
+  const search = page.getByRole('searchbox')
+  await search.fill('Coffee')
+  await add(page, 'Tea 45')
+  await expect(page.locator('#entry-preview')).toHaveText('Added Tea, 45')
+  await expect(search).toHaveValue('Coffee')
+  await expect(page.getByText('No matching entries.')).toBeVisible()
+  await page.getByRole('button', { name: 'Close search' }).click()
+  await expect(row(page, /Tea/)).toHaveCount(1)
+  await expect(page.locator('li[data-added]')).toHaveCount(0)
+})
+
 test('unmounting during photo resizing leaves no preview URL', async ({ page, server }) => {
   await openApp(page)
   await connect(page, server)
@@ -198,6 +300,7 @@ test('photo identifies an item, lets the user enter the amount, and Jev categori
   await dialog.getByLabel('Amount', { exact: true }).fill('９０')
   await dialog.getByRole('button', { name: 'Add', exact: true }).click()
   await expect(dialog).toBeHidden()
+  await expect(page.locator('li[data-added]')).toContainText('Chicken Bento')
 
   await expect(row(page, /Chicken Bento NT\$90 Food/)).toBeVisible()
   // The app still has to push the classification. A concurrent sync receives 429.
