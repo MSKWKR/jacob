@@ -10,14 +10,18 @@ export type ApiErrorKind =
   | 'unreachable'
   | 'server'
 
+export type ApiErrorSource = 'server' | 'firebase'
+
 /** Messages never include the token or the underlying fetch error, which can quote headers. */
 export class ApiError extends UserError {
   readonly kind: ApiErrorKind
+  readonly source: ApiErrorSource
 
-  constructor(kind: ApiErrorKind, message: string) {
+  constructor(kind: ApiErrorKind, message: string, source: ApiErrorSource = 'server') {
     super(message)
     this.name = 'ApiError'
     this.kind = kind
+    this.source = source
   }
 }
 

@@ -27,14 +27,37 @@ interface TokenRefresh {
 
 let cachedConfig: FirebaseWebConfig | null = null
 let inflightRefresh: TokenRefresh | null = null
+let pendingVerificationEmailNotice = false
+
+function firebaseUnreachableError(): ApiError {
+  return new ApiError(
+    'unreachable',
+    t(
+      'Could not reach Firebase Authentication. Check your internet connection and try again.',
+      '無法連上 Firebase 驗證服務。請檢查網路連線後再試一次。',
+    ),
+    'firebase',
+  )
+}
 
 export function clearCachedAuthConfig(): void {
   cachedConfig = null
 }
 
+export function hasVerificationEmailNotice(): boolean {
+  return pendingVerificationEmailNotice
+}
+
+export function consumeVerificationEmailNotice(): boolean {
+  const hasNotice = pendingVerificationEmailNotice
+  pendingVerificationEmailNotice = false
+  return hasNotice
+}
+
 onSessionReset(() => {
   inflightRefresh?.controller.abort()
   inflightRefresh = null
+  pendingVerificationEmailNotice = false
 })
 
 function joinRefresh(refresh: TokenRefresh, signal?: AbortSignal): Promise<string> {
@@ -48,9 +71,7 @@ function joinRefresh(refresh: TokenRefresh, signal?: AbortSignal): Promise<strin
         inflightRefresh = null
         refresh.controller.abort()
       }
-      reject(
-        new ApiError('unreachable', t('Could not reach Firebase Authentication.', '無法連上 Firebase 驗證服務。')),
-      )
+      reject(firebaseUnreachableError())
     }
     signal.addEventListener('abort', onAbort, { once: true })
     refresh.promise.then(
@@ -142,59 +163,85 @@ async function callFirebaseJson(
         code === 'USER_NOT_FOUND' ||
         code === 'USER_DISABLED'
       ) {
-        throw new ApiError('unauthorized', t('Session expired. Please sign in again.', '登入狀態已過期，請重新登入。'))
+        throw new ApiError(
+          'unauthorized',
+          t('Session expired. Please sign in again.', '登入狀態已過期，請重新登入。'),
+          'firebase',
+        )
       }
-      throw new ApiError('server', mapFirebaseError(code))
+      if (code.split(':')[0].trim() === 'TOO_MANY_ATTEMPTS_TRY_LATER') {
+        throw new ApiError('busy', mapFirebaseError(code), 'firebase')
+      }
+      throw new ApiError('server', mapFirebaseError(code), 'firebase')
     }
     if (!isRecord(data)) {
-      throw new ApiError('server', t('Firebase sent an unreadable answer.', '無法讀取 Firebase 回應。'))
+      throw new ApiError('server', t('Firebase sent an unreadable answer.', '無法讀取 Firebase 回應。'), 'firebase')
     }
     return data
   } catch (error) {
     if (error instanceof ApiError) throw error
-    throw new ApiError('unreachable', t('Could not reach Firebase Authentication.', '無法連上 Firebase 驗證服務。'))
+    throw firebaseUnreachableError()
   } finally {
     clearTimeout(timer)
     signal?.removeEventListener('abort', onAbort)
   }
 }
 
-async function lookupAccount(apiKey: string, idToken: string): Promise<{ email: string; emailVerified: boolean }> {
+async function lookupAccount(
+  apiKey: string,
+  idToken: string,
+  signal?: AbortSignal,
+): Promise<{ email: string; emailVerified: boolean }> {
   const data = await callFirebaseJson(
     `${IDENTITY_BASE}/accounts:lookup?key=${encodeURIComponent(apiKey)}`,
     { idToken },
+    signal,
   )
   const users = Array.isArray(data.users) ? data.users : []
   const first = users[0]
   if (!isRecord(first) || typeof first.email !== 'string') {
-    throw new ApiError('server', t('Could not load account status.', '無法取得帳號狀態。'))
+    throw new ApiError('server', t('Could not load account status.', '無法取得帳號狀態。'), 'firebase')
   }
   return { email: first.email, emailVerified: first.emailVerified === true }
 }
 
-async function sendVerificationCode(apiKey: string, idToken: string): Promise<void> {
+async function sendVerificationCode(apiKey: string, idToken: string, signal?: AbortSignal): Promise<void> {
   await callFirebaseJson(
     `${IDENTITY_BASE}/accounts:sendOobCode?key=${encodeURIComponent(apiKey)}`,
     { requestType: 'VERIFY_EMAIL', idToken },
+    signal,
   )
 }
 
-async function storeSession(session: {
-  idToken: string
-  refreshToken: string
-  tokenExpiresAt: number
-  email: string
-  emailVerified: boolean
-  ledger: string | null
-}): Promise<void> {
+async function storeSession(
+  session: {
+    idToken: string
+    refreshToken?: string
+    tokenExpiresAt?: number
+    email: string
+    emailVerified: boolean
+    ledger: string | null
+    verificationEmailFailed?: boolean
+  },
+  expectedEpoch?: number,
+): Promise<void> {
   await db.transaction('rw', db.meta, async () => {
+    if (expectedEpoch !== undefined && expectedEpoch !== getSessionEpoch()) {
+      throw new ApiError('unauthorized', t('Session expired. Please sign in again.', '登入狀態已過期，請重新登入。'))
+    }
     const current = await getMeta<string>('ledger')
-    if (session.ledger && current && current !== session.ledger) {
+    if (current && (!session.ledger || current !== session.ledger)) {
       throw new ApiError('wrong_ledger', t('This account belongs to another ledger.', '此帳號屬於其他帳本。'))
     }
+    const refreshToken = session.refreshToken ?? (await getMeta<string>('refresh_token')) ?? ''
+    const tokenExpiresAt =
+      session.tokenExpiresAt ?? (await getMeta<number>('token_expires_at')) ?? Date.now() + 3_600_000
+    if (session.verificationEmailFailed !== undefined) {
+      pendingVerificationEmailNotice = session.verificationEmailFailed
+    }
     await setMeta('token', session.idToken)
-    await setMeta('refresh_token', session.refreshToken)
-    await setMeta('token_expires_at', session.tokenExpiresAt)
+    await setMeta('refresh_token', refreshToken)
+    await setMeta('token_expires_at', tokenExpiresAt)
     await setMeta('email', session.email)
     await setMeta('email_verified', session.emailVerified)
     if (session.ledger) {
@@ -205,8 +252,11 @@ async function storeSession(session: {
   })
 }
 
-async function verifyServerSession(idToken: string): Promise<{ ledger: string; email: string }> {
-  const session = await postJson({ token: idToken }, '/api/v1/session', {}, 10_000)
+async function verifyServerSession(
+  idToken: string,
+  signal?: AbortSignal,
+): Promise<{ ledger: string; email: string }> {
+  const session = await postJson({ token: idToken }, '/api/v1/session', {}, 10_000, signal)
   const ledger = isRecord(session) ? session.ledger : null
   const email = isRecord(session) ? session.email : null
   if (typeof ledger !== 'string' || !LEDGER_ID.test(ledger)) {
@@ -225,6 +275,7 @@ export async function signUp(email: string, password: string): Promise<void> {
   if (!cleanEmail) throw new UserError(t('Enter your email address.', '請輸入電子郵件地址。'))
   if (password.length < 6) throw new UserError(t('Password must be at least 6 characters.', '密碼至少需要 6 個字元。'))
 
+  const epoch = getSessionEpoch()
   const config = await fetchAuthConfig()
   const data = await callFirebaseJson(
     `${IDENTITY_BASE}/accounts:signUp?key=${encodeURIComponent(config.apiKey)}`,
@@ -233,17 +284,26 @@ export async function signUp(email: string, password: string): Promise<void> {
   const idToken = String(data.idToken ?? '')
   const refreshToken = String(data.refreshToken ?? '')
   if (!idToken || !refreshToken) {
-    throw new ApiError('server', t('Firebase did not return a session.', 'Firebase 未回傳登入憑證。'))
+    throw new ApiError('server', t('Firebase did not return a session.', 'Firebase 未回傳登入憑證。'), 'firebase')
   }
-  await sendVerificationCode(config.apiKey, idToken)
-  await storeSession({
-    idToken,
-    refreshToken,
-    tokenExpiresAt: expiresAtFromSeconds(data.expiresIn),
-    email: typeof data.email === 'string' ? data.email : cleanEmail,
-    emailVerified: false,
-    ledger: null,
-  })
+  let verificationEmailFailed = false
+  try {
+    await sendVerificationCode(config.apiKey, idToken)
+  } catch {
+    verificationEmailFailed = true
+  }
+  await storeSession(
+    {
+      idToken,
+      refreshToken,
+      tokenExpiresAt: expiresAtFromSeconds(data.expiresIn),
+      email: typeof data.email === 'string' ? data.email : cleanEmail,
+      emailVerified: false,
+      ledger: null,
+      verificationEmailFailed,
+    },
+    epoch,
+  )
 }
 
 export async function signIn(email: string, password: string): Promise<{ emailVerified: boolean }> {
@@ -251,6 +311,7 @@ export async function signIn(email: string, password: string): Promise<{ emailVe
   if (!cleanEmail) throw new UserError(t('Enter your email address.', '請輸入電子郵件地址。'))
   if (!password) throw new UserError(t('Enter your password.', '請輸入密碼。'))
 
+  const epoch = getSessionEpoch()
   const config = await fetchAuthConfig()
   const data = await callFirebaseJson(
     `${IDENTITY_BASE}/accounts:signInWithPassword?key=${encodeURIComponent(config.apiKey)}`,
@@ -260,31 +321,39 @@ export async function signIn(email: string, password: string): Promise<{ emailVe
   const refreshToken = String(data.refreshToken ?? '')
   const tokenExpiresAt = expiresAtFromSeconds(data.expiresIn)
   if (!idToken || !refreshToken) {
-    throw new ApiError('server', t('Firebase did not return a session.', 'Firebase 未回傳登入憑證。'))
+    throw new ApiError('server', t('Firebase did not return a session.', 'Firebase 未回傳登入憑證。'), 'firebase')
   }
 
   const account = await lookupAccount(config.apiKey, idToken)
   if (!account.emailVerified) {
-    await storeSession({
-      idToken,
-      refreshToken,
-      tokenExpiresAt,
-      email: account.email,
-      emailVerified: false,
-      ledger: null,
-    })
+    await storeSession(
+      {
+        idToken,
+        refreshToken,
+        tokenExpiresAt,
+        email: account.email,
+        emailVerified: false,
+        ledger: null,
+        verificationEmailFailed: false,
+      },
+      epoch,
+    )
     return { emailVerified: false }
   }
 
   const verified = await verifyServerSession(idToken)
-  await storeSession({
-    idToken,
-    refreshToken,
-    tokenExpiresAt,
-    email: verified.email || account.email,
-    emailVerified: true,
-    ledger: verified.ledger,
-  })
+  await storeSession(
+    {
+      idToken,
+      refreshToken,
+      tokenExpiresAt,
+      email: verified.email || account.email,
+      emailVerified: true,
+      ledger: verified.ledger,
+      verificationEmailFailed: false,
+    },
+    epoch,
+  )
   return { emailVerified: true }
 }
 
@@ -303,7 +372,7 @@ export async function getValidIdToken(forceRefresh = false, signal?: AbortSignal
     throw new ApiError('unauthorized', t('Session expired. Please sign in again.', '登入狀態已過期，請重新登入。'))
   }
   if (signal?.aborted) {
-    throw new ApiError('unreachable', t('Could not reach Firebase Authentication.', '無法連上 Firebase 驗證服務。'))
+    throw firebaseUnreachableError()
   }
 
   // Share one in-flight refresh across concurrent callers so rotated refresh tokens never race.
@@ -366,31 +435,42 @@ export async function withIdToken(
   }
 }
 
-export async function resendVerificationEmail(): Promise<void> {
-  const config = await fetchAuthConfig()
-  const idToken = await getValidIdToken()
-  await sendVerificationCode(config.apiKey, idToken)
+export async function resendVerificationEmail(signal?: AbortSignal): Promise<void> {
+  const config = await fetchAuthConfig(signal)
+  const idToken = await getValidIdToken(false, signal)
+  await sendVerificationCode(config.apiKey, idToken, signal)
 }
 
-export async function checkEmailVerified(): Promise<boolean> {
-  const config = await fetchAuthConfig()
+export async function checkEmailVerified(signal?: AbortSignal): Promise<boolean> {
+  const epoch = getSessionEpoch()
+  const config = await fetchAuthConfig(signal)
   // Force a fresh ID token so Firebase embeds email_verified: true after the user clicks the link.
-  const idToken = await getValidIdToken(true)
-  const account = await lookupAccount(config.apiKey, idToken)
+  let idToken = await getValidIdToken(true, signal)
+  const account = await lookupAccount(config.apiKey, idToken, signal)
   if (!account.emailVerified) return false
-  const verified = await verifyServerSession(idToken)
-  const [refreshToken, tokenExpiresAt] = await db.transaction('r', db.meta, async () => [
-    (await getMeta<string>('refresh_token')) ?? '',
-    (await getMeta<number>('token_expires_at')) ?? Date.now() + 3_600_000,
-  ])
-  await storeSession({
-    idToken,
-    refreshToken,
-    tokenExpiresAt,
-    email: verified.email || account.email,
-    emailVerified: true,
-    ledger: verified.ledger,
-  })
+  let verified: { ledger: string; email: string }
+  try {
+    verified = await verifyServerSession(idToken, signal)
+  } catch (error) {
+    if (signal?.aborted || !(error instanceof ApiError) || error.kind !== 'unverified_email') {
+      throw error
+    }
+    // Firebase securetoken can mint a token before email_verified finishes propagating; refresh once.
+    idToken = await getValidIdToken(true, signal)
+    verified = await verifyServerSession(idToken, signal)
+  }
+  if (signal?.aborted) {
+    throw firebaseUnreachableError()
+  }
+  await storeSession(
+    {
+      idToken,
+      email: verified.email || account.email,
+      emailVerified: true,
+      ledger: verified.ledger,
+    },
+    epoch,
+  )
   return true
 }
 

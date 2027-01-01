@@ -1,7 +1,9 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ApiError } from '../lib/api'
 import {
   checkEmailVerified,
+  consumeVerificationEmailNotice,
+  hasVerificationEmailNotice,
   resendVerificationEmail,
   sendPasswordReset,
   signIn,
@@ -14,15 +16,30 @@ import { toFormError } from './errors'
 import { keepImeEnter } from './keepImeEnter'
 
 type Mode = 'signin' | 'signup' | 'reset'
+type VerifyAction = 'verify' | 'resend' | 'signout' | null
+
+const AUTO_CHECK_BASE_COOLDOWN_MS = 2_000
+const AUTO_CHECK_MAX_COOLDOWN_MS = 32_000
+const MAX_AUTO_CHECKS = 5
 
 function errorMessage(failure: unknown): string {
-  if (failure instanceof ApiError && failure.kind === 'unreachable') {
+  if (failure instanceof ApiError && failure.kind === 'unreachable' && failure.source === 'server') {
     return t(
       'Server unreachable. Turn on Tailscale and try again.',
       '無法連上伺服器。請開啟 Tailscale 後再試一次。',
     )
   }
   return toFormError(failure).message
+}
+
+function verifyErrorMessage(failure: unknown): string {
+  if (failure instanceof ApiError && failure.kind === 'unauthorized') {
+    return t(
+      'Your session expired. Sign out and sign in again.',
+      '登入狀態已過期。請先登出再重新登入。',
+    )
+  }
+  return errorMessage(failure)
 }
 
 export function AuthScreen() {
@@ -189,58 +206,180 @@ export function AuthScreen() {
 }
 
 export function VerifyEmailScreen({ email }: { email: string }) {
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const [action, setAction] = useState<VerifyAction>(null)
+  const [error, setError] = useState(() =>
+    hasVerificationEmailNotice()
+      ? t(
+          'Your account was created, but we could not send the verification email. Tap "Resend verification email" below.',
+          '帳號已建立，但目前無法寄出驗證信。請點擊下方的「重新寄送驗證信」。',
+        )
+      : '',
+  )
   const [notice, setNotice] = useState('')
+  const [feedbackKey, setFeedbackKey] = useState(0)
 
-  async function verify() {
+  const actionRef = useRef<VerifyAction>(null)
+  const checkAttemptRef = useRef(0)
+  const controllerRef = useRef<AbortController | null>(null)
+  const silentControllerRef = useRef<AbortController | null>(null)
+  const nextAutoCheckAtRef = useRef(0)
+  const autoCheckCountRef = useRef(0)
+  const autoCheckStoppedRef = useRef(false)
+  const signingOutRef = useRef(false)
+  const mountedRef = useRef(true)
+
+  function setActiveAction(next: VerifyAction) {
+    actionRef.current = next
+    setAction(next)
+  }
+
+  useEffect(() => {
+    mountedRef.current = true
+    consumeVerificationEmailNotice()
+
+    const runQuietCheck = () => {
+      if (document.visibilityState !== 'visible') return
+      if (
+        signingOutRef.current ||
+        autoCheckStoppedRef.current ||
+        actionRef.current !== null ||
+        silentControllerRef.current !== null
+      ) {
+        return
+      }
+      if (autoCheckCountRef.current >= MAX_AUTO_CHECKS) return
+      const now = Date.now()
+      if (now < nextAutoCheckAtRef.current) return
+
+      const attempt = autoCheckCountRef.current + 1
+      autoCheckCountRef.current = attempt
+      const delay = Math.min(AUTO_CHECK_BASE_COOLDOWN_MS * 2 ** (attempt - 1), AUTO_CHECK_MAX_COOLDOWN_MS)
+      nextAutoCheckAtRef.current = now + delay
+
+      const controller = new AbortController()
+      silentControllerRef.current = controller
+      void checkEmailVerified(controller.signal)
+        .then(async (ok) => {
+          if (ok && !signingOutRef.current) {
+            await syncNow()
+          }
+        })
+        .catch((failure: unknown) => {
+          // Stop background polling on terminal auth/rate-limit errors; never overwrite manual alerts.
+          if (
+            !controller.signal.aborted &&
+            failure instanceof ApiError &&
+            (failure.kind === 'unauthorized' || failure.kind === 'busy')
+          ) {
+            autoCheckStoppedRef.current = true
+          }
+        })
+        .finally(() => {
+          if (silentControllerRef.current === controller) {
+            silentControllerRef.current = null
+          }
+        })
+    }
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') runQuietCheck()
+    }
+
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    window.addEventListener('focus', runQuietCheck)
+    return () => {
+      mountedRef.current = false
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+      window.removeEventListener('focus', runQuietCheck)
+      controllerRef.current?.abort()
+      controllerRef.current = null
+      silentControllerRef.current?.abort()
+      silentControllerRef.current = null
+    }
+  }, [])
+
+  async function runAction(kind: 'verify' | 'resend', work: (signal: AbortSignal) => Promise<void>) {
+    if (actionRef.current !== null) return
+    silentControllerRef.current?.abort()
+    silentControllerRef.current = null
+    const controller = new AbortController()
+    controllerRef.current = controller
     setError('')
     setNotice('')
-    setBusy(true)
+    setActiveAction(kind)
     try {
-      const ok = await checkEmailVerified()
-      if (ok) {
-        await syncNow()
-      } else {
-        setNotice(
-          t(
-            'Your email is not verified yet. Open the link in your inbox, then tap again.',
-            '信箱尚未驗證完成。請先點擊收件匣中的驗證連結，再點一次這裡。',
-          ),
-        )
-      }
+      await work(controller.signal)
     } catch (failure) {
-      setError(errorMessage(failure))
+      if (controller.signal.aborted || !mountedRef.current) return
+      setFeedbackKey((k) => k + 1)
+      setError(verifyErrorMessage(failure))
     } finally {
-      setBusy(false)
+      if (controllerRef.current === controller) {
+        controllerRef.current = null
+        if (mountedRef.current && actionRef.current === kind) {
+          setActiveAction(null)
+        }
+      }
     }
   }
 
-  async function resend() {
-    setError('')
-    setNotice('')
-    setBusy(true)
-    try {
-      await resendVerificationEmail()
+  function verify() {
+    autoCheckCountRef.current = 0
+    autoCheckStoppedRef.current = false
+    nextAutoCheckAtRef.current = Date.now() + AUTO_CHECK_BASE_COOLDOWN_MS
+    return runAction('verify', async (signal) => {
+      const ok = await checkEmailVerified(signal)
+      if (ok) {
+        if (!signingOutRef.current) await syncNow()
+        return
+      }
+      if (signal.aborted || !mountedRef.current) return
+      const nextAttempt = checkAttemptRef.current + 1
+      checkAttemptRef.current = nextAttempt
+      setFeedbackKey((k) => k + 1)
+      setNotice(
+        nextAttempt === 1
+          ? t(
+              'Your email is not verified yet. Open the link in your inbox, then tap again.',
+              '信箱尚未驗證完成。請先點擊收件匣中的驗證連結，再點一次這裡。',
+            )
+          : t(
+              'Still not verified yet. Make sure the confirmation page finished loading in your browser, then tap again.',
+              '信箱仍尚未完成驗證。請確認瀏覽器中的驗證頁面已完全載入，再點一次這裡。',
+            ),
+      )
+    })
+  }
+
+  function resend() {
+    return runAction('resend', async (signal) => {
+      await resendVerificationEmail(signal)
+      if (signal.aborted || !mountedRef.current) return
+      setFeedbackKey((k) => k + 1)
       setNotice(
         t(
           'Verification email sent again. Check your inbox and spam folder.',
           '已重新寄出驗證信，請檢查收件匣與垃圾郵件匣。',
         ),
       )
-    } catch (failure) {
-      setError(errorMessage(failure))
-    } finally {
-      setBusy(false)
-    }
+    })
   }
 
   async function leave() {
-    setBusy(true)
+    if (actionRef.current === 'signout') return
+    signingOutRef.current = true
+    controllerRef.current?.abort()
+    controllerRef.current = null
+    silentControllerRef.current?.abort()
+    silentControllerRef.current = null
+    setActiveAction('signout')
     try {
       await signOut()
     } finally {
-      setBusy(false)
+      if (mountedRef.current) {
+        signingOutRef.current = false
+        setActiveAction(null)
+      }
     }
   }
 
@@ -255,24 +394,43 @@ export function VerifyEmailScreen({ email }: { email: string }) {
           )}
         </p>
         {error && (
-          <p className="error" role="alert">
+          <p key={`err-${feedbackKey}`} className="error confirm-reveal" role="alert">
             {error}
           </p>
         )}
         {notice && (
-          <p className="report" role="status">
+          <p key={`msg-${feedbackKey}`} className="report confirm-reveal" role="status">
             {notice}
           </p>
         )}
         <div className="actions">
-          <button type="button" className="primary" disabled={busy} onClick={() => void verify()}>
-            {busy ? t('Checking…', '檢查中…') : t('I verified my email', '我已驗證信箱')}
+          <button
+            type="button"
+            className="primary"
+            disabled={action !== null}
+            aria-busy={action === 'verify'}
+            onClick={() => void verify()}
+          >
+            {action === 'verify' ? t('Checking…', '檢查中…') : t('I verified my email', '我已驗證信箱')}
           </button>
-          <button type="button" disabled={busy} onClick={() => void resend()}>
-            {t('Resend verification email', '重新寄送驗證信')}
+          <button
+            type="button"
+            disabled={action !== null}
+            aria-busy={action === 'resend'}
+            onClick={() => void resend()}
+          >
+            {action === 'resend'
+              ? t('Sending…', '寄送中…')
+              : t('Resend verification email', '重新寄送驗證信')}
           </button>
-          <button type="button" className="quiet" disabled={busy} onClick={() => void leave()}>
-            {t('Sign out', '登出')}
+          <button
+            type="button"
+            className="quiet"
+            disabled={action === 'signout'}
+            aria-busy={action === 'signout'}
+            onClick={() => void leave()}
+          >
+            {action === 'signout' ? t('Signing out…', '登出中…') : t('Sign out', '登出')}
           </button>
         </div>
       </section>
