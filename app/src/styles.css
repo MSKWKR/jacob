@@ -109,9 +109,11 @@ body {
 }
 
 #root {
+  /* Follow viewport changes even when the document keeps its previous height. */
+  position: fixed;
+  inset: 0;
   display: flex;
   flex-direction: column;
-  height: 100%;
   overflow: hidden;
 }
 

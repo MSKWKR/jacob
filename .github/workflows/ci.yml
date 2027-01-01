@@ -106,7 +106,7 @@ jobs:
       # The app build does not type-check the tests.
       - run: npx tsc -p e2e
         working-directory: app
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps chromium webkit
         working-directory: app
       - run: npm run e2e -- --reporter=list,html
         working-directory: app

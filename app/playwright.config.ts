@@ -2,6 +2,8 @@ import { fileURLToPath } from 'node:url'
 import { defineConfig, devices } from '@playwright/test'
 import { FAKE_JEV_PORT, TIME_ZONE } from './e2e/env'
 
+const mobileLayout = '**/mobile-layout.spec.ts'
+
 export default defineConfig({
   testDir: './e2e',
   // Not the whole of test-results/, which also holds the build being served.
@@ -11,12 +13,22 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   reporter: 'list',
   use: {
-    ...devices['Pixel 7'],
-    viewport: { width: 390, height: 844 },
     locale: 'en-US',
     timezoneId: TIME_ZONE,
     trace: 'retain-on-failure',
   },
+  projects: [
+    {
+      name: 'chromium',
+      testIgnore: mobileLayout,
+      use: { ...devices['Pixel 7'], viewport: { width: 390, height: 844 } },
+    },
+    ...['Pixel 10', 'Pixel 10 Pro XL', 'iPhone SE (3rd gen)', 'iPhone 16 Pro Max'].map((name) => ({
+      name,
+      testMatch: mobileLayout,
+      use: { ...devices[name], browserName: devices[name].defaultBrowserType },
+    })),
+  ],
   // The real API server is started per test and serves the app (see e2e/fixtures.ts). This one holds no state.
   webServer: [
     {
