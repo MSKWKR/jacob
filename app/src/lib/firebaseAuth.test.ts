@@ -232,4 +232,84 @@ describe('firebaseAuth', () => {
     expect(await db.meta.get('cursor')).toBeUndefined()
     expect((await getSettings()).ledger).toBeNull()
   })
+
+  it('shares one token refresh across concurrent callers even when refresh_token rotates', async () => {
+    let refreshCalls = 0
+    let releaseRefresh!: () => void
+    const refreshStarted = new Promise<void>((resolve) => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (input: string | URL | Request) => {
+          const url = String(input)
+          if (url.includes('/api/v1/auth-config')) {
+            return Response.json({
+              apiKey: 'test-key',
+              authDomain: 'test.firebaseapp.com',
+              projectId: 'test',
+            })
+          }
+          if (url.includes('securetoken.googleapis.com/v1/token')) {
+            refreshCalls++
+            resolve()
+            await new Promise<void>((done) => {
+              releaseRefresh = done
+            })
+            return Response.json({
+              id_token: 'id-fresh',
+              refresh_token: 'ref-rotated',
+              expires_in: '3600',
+            })
+          }
+          throw new Error(`Unexpected fetch: ${url}`)
+        }),
+      )
+    })
+
+    await db.meta.bulkPut([
+      { key: 'token', value: 'id-expired' },
+      { key: 'refresh_token', value: 'ref-old' },
+      { key: 'token_expires_at', value: 0 },
+    ])
+
+    const first = getValidIdToken()
+    const second = getValidIdToken()
+    await refreshStarted
+    releaseRefresh()
+
+    expect(await Promise.all([first, second])).toEqual(['id-fresh', 'id-fresh'])
+    expect(refreshCalls).toBe(1)
+    expect((await getSettings()).refreshToken).toBe('ref-rotated')
+  })
+
+  it('rejects immediately when a caller aborts during a stalled token refresh', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: string | URL | Request, init?: RequestInit) => {
+        const url = String(input)
+        if (url.includes('/api/v1/auth-config')) {
+          return Promise.resolve(
+            Response.json({
+              apiKey: 'test-key',
+              authDomain: 'test.firebaseapp.com',
+              projectId: 'test',
+            }),
+          )
+        }
+        return new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(new Error('aborted')))
+        })
+      }),
+    )
+
+    await db.meta.bulkPut([
+      { key: 'token', value: 'id-expired' },
+      { key: 'refresh_token', value: 'ref-old' },
+      { key: 'token_expires_at', value: 0 },
+    ])
+
+    const controller = new AbortController()
+    const pending = getValidIdToken(false, controller.signal)
+    controller.abort()
+    await expect(pending).rejects.toMatchObject({ kind: 'unreachable' })
+  })
 })

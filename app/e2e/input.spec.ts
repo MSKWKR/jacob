@@ -75,6 +75,52 @@ test('shows a pending save, ignores repeat submits and reveals the saved row', a
   await expect(row(page, /Tea/)).toHaveCount(2)
 })
 
+test('shows pending state when saving or deleting in the edit sheet', async ({ page, server }) => {
+  await openApp(page)
+  await connect(page, server)
+  await add(page, 'Tea 45')
+
+  async function holdWriteLock() {
+    await page.evaluate(() => new Promise<void>((resolve, reject) => {
+      const open = indexedDB.open('jacob-private-ledger')
+      open.onerror = () => reject(open.error)
+      open.onsuccess = () => {
+        const db = open.result
+        const transaction = db.transaction('entries', 'readwrite')
+        const store = transaction.objectStore('entries')
+        let held = true
+        document.addEventListener('release-write', () => { held = false }, { once: true })
+        function read() {
+          if (held) store.get('hold').onsuccess = read
+        }
+        read()
+        db.close()
+        resolve()
+      }
+    }))
+  }
+
+  let dialog = await openEntry(page, /Tea/)
+  await dialog.getByLabel('Amount', { exact: true }).fill('60')
+  await holdWriteLock()
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(dialog.getByRole('button', { name: 'Saving…' })).toBeDisabled()
+  await expect(dialog.getByRole('button', { name: 'Cancel', exact: true })).toBeDisabled()
+  await page.evaluate(() => document.dispatchEvent(new Event('release-write')))
+  await expect(dialog).toBeHidden()
+  await expect(row(page, /Tea NT\$60/)).toBeVisible()
+
+  dialog = await openEntry(page, /Tea/)
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click()
+  await holdWriteLock()
+  await dialog.getByRole('button', { name: 'Yes, delete', exact: true }).click()
+  await expect(dialog.getByRole('button', { name: 'Deleting…' })).toBeDisabled()
+  await expect(dialog.getByRole('button', { name: 'Keep', exact: true })).toBeDisabled()
+  await page.evaluate(() => document.dispatchEvent(new Event('release-write')))
+  await expect(dialog).toBeHidden()
+  await expect(row(page, /Tea/)).toHaveCount(0)
+})
+
 test('centers a saved entry as far as the available scroll range allows', async ({ page, server }) => {
   await page.setViewportSize({ width: 390, height: 540 })
   await openApp(page)

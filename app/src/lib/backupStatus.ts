@@ -29,20 +29,23 @@ export interface BackupStatus {
   stale: boolean
 }
 
-/** For useLiveQuery. */
+/** For useLiveQuery. Avoids locking or observing `entries` once a backup timestamp exists. */
 export async function getBackupStatus(now: Date = new Date()): Promise<BackupStatus> {
-  return db.transaction('r', db.entries, db.meta, async () => {
-    const lastBackupAt = (await getMeta<string>('last_backup_at')) ?? null
-    let oldest: string | null = null
-    if (!lastBackupAt) {
-      await db.entries.each((e) => {
-        if (!oldest || e.created_at < oldest) oldest = e.created_at
-      })
-    }
+  const lastBackupAt = (await getMeta<string>('last_backup_at')) ?? null
+  if (lastBackupAt) {
     return {
       lastBackupAt,
-      days: daysSinceBackup(lastBackupAt, oldest, now),
-      stale: isStale(lastBackupAt, oldest, now),
+      days: daysSinceBackup(lastBackupAt, null, now),
+      stale: isStale(lastBackupAt, null, now),
     }
+  }
+  let oldest: string | null = null
+  await db.entries.each((e) => {
+    if (!oldest || e.created_at < oldest) oldest = e.created_at
   })
+  return {
+    lastBackupAt: null,
+    days: daysSinceBackup(null, oldest, now),
+    stale: isStale(null, oldest, now),
+  }
 }

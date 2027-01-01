@@ -15,7 +15,7 @@ import { monthOf, previousMonth } from './lib/dates'
 import { t } from './lib/locale'
 import { dirtyCount, recentEntries, summaryForMonth } from './lib/queries'
 import { getCategories, getSettings, isSignedIn } from './lib/settings'
-import { getSnapshot, syncNow, type SyncState } from './lib/sync'
+import { abortSync, getSnapshot, syncNow, type SyncState } from './lib/sync'
 
 function shortStatus(state: SyncState): string {
   if (state.status === 'idle') return ''
@@ -32,6 +32,10 @@ function shortStatus(state: SyncState): string {
     unreachable: t('Not synced: server unreachable', '尚未同步：無法連上伺服器'),
     server: t('Not synced: server error', '尚未同步：伺服器發生錯誤'),
   }[state.error]
+}
+
+function SyncStatus() {
+  return shortStatus(useSyncStatus())
 }
 
 const TAB_KEY = 'jacob-tab'
@@ -67,8 +71,12 @@ export default function App() {
       !settings.emailVerified &&
       (settings.token || settings.refreshToken),
   )
-  const sync = useSyncStatus()
   const updateButton = useUpdateButton(isMobile)
+  const tabRef = useRef(tab)
+
+  useEffect(() => {
+    tabRef.current = tab
+  }, [tab])
 
   useEffect(() => {
     if (!signedIn) return
@@ -90,9 +98,11 @@ export default function App() {
     run()
     document.addEventListener('visibilitychange', visible)
     window.addEventListener('online', run)
+    window.addEventListener('offline', abortSync)
     return () => {
       document.removeEventListener('visibilitychange', visible)
       window.removeEventListener('online', run)
+      window.removeEventListener('offline', abortSync)
       window.clearInterval(retry)
     }
   }, [signedIn])
@@ -101,14 +111,34 @@ export default function App() {
     if (!signedIn) return
     const currentMonth = monthOf(today)
     const lastMonth = previousMonth(currentMonth)
-    void Promise.all([
-      warmQuery('recent:20::', () => recentEntries(20)),
-      warmQuery('categories', getCategories),
-      warmQuery('dirtyCount', dirtyCount),
-      warmQuery('latestEntry', async () => (await recentEntries(1)).entries[0] ?? null),
-      warmQuery(`summary:${currentMonth}`, () => summaryForMonth(currentMonth)),
-      warmQuery(`summary:${lastMonth}`, () => summaryForMonth(lastMonth)),
-    ])
+    const warm = () => {
+      const active = tabRef.current
+      const tasks: Promise<void>[] = [
+        warmQuery(`summary:${lastMonth}`, () => summaryForMonth(lastMonth)),
+      ]
+      if (active !== 'settings') {
+        tasks.push(warmQuery('dirtyCount', dirtyCount))
+      }
+      if (active !== 'summary') {
+        tasks.push(warmQuery('latestEntry', async () => (await recentEntries(1)).entries[0] ?? null))
+      }
+      if (active !== 'entries') {
+        tasks.push(
+          warmQuery('recent:20::', () => recentEntries(20)),
+          warmQuery('categories', getCategories),
+        )
+      }
+      if (active === 'settings') {
+        tasks.push(warmQuery(`summary:${currentMonth}`, () => summaryForMonth(currentMonth)))
+      }
+      void Promise.all(tasks)
+    }
+    if (typeof window.requestIdleCallback === 'function') {
+      const id = window.requestIdleCallback(warm, { timeout: 1000 })
+      return () => window.cancelIdleCallback(id)
+    }
+    const id = window.setTimeout(warm, 250)
+    return () => window.clearTimeout(id)
   }, [signedIn, today])
 
   useLayoutEffect(() => {
@@ -138,7 +168,7 @@ export default function App() {
         isMobile={isMobile}
         updateButton={updateButton}
         showTabs={signedIn}
-        status={signedIn ? shortStatus(sync) : ''}
+        status={signedIn ? <SyncStatus /> : ''}
       />
       <div ref={scrollArea} className="app-scroll">
         {settings && !signedIn && (pendingVerification ? <VerifyEmailScreen email={settings.email!} /> : <AuthScreen />)}

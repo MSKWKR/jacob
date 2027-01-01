@@ -7,7 +7,7 @@ import { addEntry } from '../lib/entries'
 import { gsap, MOTION, prefersReducedMotion, useGSAP } from '../lib/motion'
 import { parseEntry } from '../lib/parseEntry'
 import { identifyPhoto, shrinkPhoto, type PhotoState } from '../lib/photo'
-import { getSettings } from '../lib/settings'
+import { getLastPaymentMethod } from '../lib/settings'
 import { requestSync } from '../lib/sync'
 import type { PaymentMethod, StoredEntry } from '../lib/types'
 import { toFormError, type FormError } from './errors'
@@ -46,7 +46,7 @@ export function EntryForm({ today, autoFocus, onAdded }: {
   const box = useRef<HTMLDivElement>(null)
   const preview = useRef<HTMLParagraphElement>(null)
   const input = useRef<HTMLInputElement>(null)
-  const settings = useCachedLiveQuery('settings', getSettings)
+  const lastPaymentMethod = useCachedLiveQuery('lastPaymentMethod', getLastPaymentMethod)
 
   function dropPreview() {
     if (previewRef.current) {
@@ -124,7 +124,7 @@ export function EntryForm({ today, autoFocus, onAdded }: {
     { scope: form, dependencies: [added] },
   )
 
-  const payment = picked ?? settings?.lastPaymentMethod ?? (demo ? 'cash' : null)
+  const payment = picked ?? lastPaymentMethod ?? (demo ? 'cash' : null)
   const date = chosen?.on === today ? chosen.date : today
   const parsed = parseEntry(text)
   const savingLabel = t('Saving…', '儲存中…')

@@ -21,12 +21,15 @@ export class ApiError extends UserError {
   }
 }
 
-export async function getJson(path: string, timeoutMs: number): Promise<unknown> {
+export async function getJson(path: string, timeoutMs: number, signal?: AbortSignal): Promise<unknown> {
   if (import.meta.env.MODE === 'demo') {
     const { demoResponse } = await import('./demo')
     return demoResponse(path, null)
   }
   const controller = new AbortController()
+  const onAbort = () => controller.abort()
+  if (signal?.aborted) controller.abort()
+  else signal?.addEventListener('abort', onAbort, { once: true })
   const timer = setTimeout(() => controller.abort(), timeoutMs)
   try {
     const response = await fetch(path, {
@@ -52,6 +55,7 @@ export async function getJson(path: string, timeoutMs: number): Promise<unknown>
     throw new ApiError('unreachable', t('The server could not be reached.', '無法連上伺服器。'))
   } finally {
     clearTimeout(timer)
+    signal?.removeEventListener('abort', onAbort)
   }
 }
 

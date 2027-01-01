@@ -12,7 +12,7 @@ export function AppHeader({ tab, select, isMobile, showTabs, updateButton, statu
   isMobile: boolean
   showTabs: boolean
   updateButton: ReactNode
-  status?: string
+  status?: ReactNode
 }) {
   const [theme, setTheme] = useState<Theme>(getInitialTheme)
   const themeIcon = useRef<SVGSVGElement>(null)

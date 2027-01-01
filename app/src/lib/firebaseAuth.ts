@@ -1,7 +1,7 @@
 import { ApiError, getJson, postJson } from './api'
 import { db, getMeta, setMeta } from './db'
 import { t } from './locale'
-import { bumpSessionEpoch, getSessionEpoch } from './sessionEpoch'
+import { bumpSessionEpoch, getSessionEpoch, onSessionReset } from './sessionEpoch'
 import type { Settings } from './settings'
 import { UserError } from './userError'
 import { isRecord } from './validate'
@@ -19,14 +19,46 @@ export interface FirebaseWebConfig {
 }
 
 let cachedConfig: FirebaseWebConfig | null = null
+let inflightRefresh: { epoch: number; promise: Promise<string>; controller: AbortController } | null = null
 
 export function clearCachedAuthConfig(): void {
   cachedConfig = null
 }
 
-export async function fetchAuthConfig(): Promise<FirebaseWebConfig> {
+onSessionReset(() => {
+  inflightRefresh?.controller.abort()
+  inflightRefresh = null
+})
+
+function raceAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return promise
+  if (signal.aborted) {
+    return Promise.reject(
+      new ApiError('unreachable', t('Could not reach Firebase Authentication.', '無法連上 Firebase 驗證服務。')),
+    )
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () =>
+      reject(
+        new ApiError('unreachable', t('Could not reach Firebase Authentication.', '無法連上 Firebase 驗證服務。')),
+      )
+    signal.addEventListener('abort', onAbort, { once: true })
+    promise.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort)
+        resolve(value)
+      },
+      (error) => {
+        signal.removeEventListener('abort', onAbort)
+        reject(error)
+      },
+    )
+  })
+}
+
+export async function fetchAuthConfig(signal?: AbortSignal): Promise<FirebaseWebConfig> {
   if (cachedConfig) return cachedConfig
-  const body = await getJson('/api/v1/auth-config', 10_000)
+  const body = await getJson('/api/v1/auth-config', 10_000, signal)
   if (
     isRecord(body) &&
     typeof body.apiKey === 'string' &&
@@ -70,8 +102,15 @@ function mapFirebaseError(code: string): string {
   }
 }
 
-async function callFirebaseJson(url: string, payload: unknown): Promise<Record<string, unknown>> {
+async function callFirebaseJson(
+  url: string,
+  payload: unknown,
+  signal?: AbortSignal,
+): Promise<Record<string, unknown>> {
   const controller = new AbortController()
+  const onAbort = () => controller.abort()
+  if (signal?.aborted) controller.abort()
+  else signal?.addEventListener('abort', onAbort, { once: true })
   const timer = setTimeout(() => controller.abort(), AUTH_TIMEOUT)
   try {
     const response = await fetch(url, {
@@ -106,6 +145,7 @@ async function callFirebaseJson(url: string, payload: unknown): Promise<Record<s
     throw new ApiError('unreachable', t('Could not reach Firebase Authentication.', '無法連上 Firebase 驗證服務。'))
   } finally {
     clearTimeout(timer)
+    signal?.removeEventListener('abort', onAbort)
   }
 }
 
@@ -238,7 +278,7 @@ export async function signIn(email: string, password: string): Promise<{ emailVe
   return { emailVerified: true }
 }
 
-export async function getValidIdToken(forceRefresh = false): Promise<string> {
+export async function getValidIdToken(forceRefresh = false, signal?: AbortSignal): Promise<string> {
   if (import.meta.env.MODE === 'demo') return 'demo'
   const epoch = getSessionEpoch()
   const [token, refreshToken, tokenExpiresAt] = await db.transaction('r', db.meta, async () => [
@@ -252,27 +292,49 @@ export async function getValidIdToken(forceRefresh = false): Promise<string> {
   if (!refreshToken) {
     throw new ApiError('unauthorized', t('Session expired. Please sign in again.', '登入狀態已過期，請重新登入。'))
   }
-
-  const config = await fetchAuthConfig()
-  const data = await callFirebaseJson(
-    `${SECURETOKEN_BASE}/token?key=${encodeURIComponent(config.apiKey)}`,
-    { grant_type: 'refresh_token', refresh_token: refreshToken },
-  )
-  const nextIdToken = String(data.id_token ?? '')
-  const nextRefreshToken = String(data.refresh_token ?? refreshToken)
-  const nextExpiresAt = expiresAtFromSeconds(data.expires_in)
-  if (!nextIdToken) {
-    throw new ApiError('unauthorized', t('Session expired. Please sign in again.', '登入狀態已過期，請重新登入。'))
+  if (signal?.aborted) {
+    throw new ApiError('unreachable', t('Could not reach Firebase Authentication.', '無法連上 Firebase 驗證服務。'))
   }
-  await db.transaction('rw', db.meta, async () => {
-    if (epoch !== getSessionEpoch() || (await getMeta<string>('refresh_token')) !== refreshToken) {
-      throw new ApiError('unauthorized', t('Session expired. Please sign in again.', '登入狀態已過期，請重新登入。'))
-    }
-    await setMeta('token', nextIdToken)
-    await setMeta('refresh_token', nextRefreshToken)
-    await setMeta('token_expires_at', nextExpiresAt)
-  })
-  return nextIdToken
+
+  // Share one in-flight refresh across concurrent callers so rotated refresh tokens never race.
+  if (inflightRefresh && inflightRefresh.epoch === epoch) {
+    return raceAbort(inflightRefresh.promise, signal)
+  }
+
+  const controller = new AbortController()
+  const current = {
+    epoch,
+    controller,
+    promise: (async () => {
+      const config = await fetchAuthConfig(controller.signal)
+      const data = await callFirebaseJson(
+        `${SECURETOKEN_BASE}/token?key=${encodeURIComponent(config.apiKey)}`,
+        { grant_type: 'refresh_token', refresh_token: refreshToken },
+        controller.signal,
+      )
+      const nextIdToken = String(data.id_token ?? '')
+      const nextRefreshToken = String(data.refresh_token ?? refreshToken)
+      const nextExpiresAt = expiresAtFromSeconds(data.expires_in)
+      if (!nextIdToken) {
+        throw new ApiError('unauthorized', t('Session expired. Please sign in again.', '登入狀態已過期，請重新登入。'))
+      }
+      await db.transaction('rw', db.meta, async () => {
+        if (epoch !== getSessionEpoch() || (await getMeta<string>('refresh_token')) !== refreshToken) {
+          throw new ApiError('unauthorized', t('Session expired. Please sign in again.', '登入狀態已過期，請重新登入。'))
+        }
+        await setMeta('token', nextIdToken)
+        await setMeta('refresh_token', nextRefreshToken)
+        await setMeta('token_expires_at', nextExpiresAt)
+      })
+      return nextIdToken
+    })(),
+  }
+  inflightRefresh = current
+  const clear = () => {
+    if (inflightRefresh === current) inflightRefresh = null
+  }
+  current.promise.then(clear, clear)
+  return raceAbort(current.promise, signal)
 }
 
 /** Retry an authenticated ledger request once if the server rejects a stale token. */
@@ -281,14 +343,14 @@ export async function withIdToken(
   signal: AbortSignal | undefined,
   request: (token: string) => Promise<unknown>,
 ): Promise<unknown> {
-  const token = settings.refreshToken ? await getValidIdToken() : settings.token
+  const token = settings.refreshToken ? await getValidIdToken(false, signal) : settings.token
   try {
     return await request(token)
   } catch (error) {
     if (signal?.aborted || !settings.refreshToken || !(error instanceof ApiError) || error.kind !== 'unauthorized') {
       throw error
     }
-    return request(await getValidIdToken(true))
+    return request(await getValidIdToken(true, signal))
   }
 }
 

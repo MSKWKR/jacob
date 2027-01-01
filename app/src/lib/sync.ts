@@ -7,11 +7,12 @@ import { entryBeats, mappingBeats, pickEntry, pickMapping } from './merge'
 import { normalize } from './normalize'
 import { getSessionEpoch, onSessionReset } from './sessionEpoch'
 import { getSettings, isSignedIn, type Settings } from './settings'
-import type { Source, StoredEntry, StoredMapping, SyncResponse } from './types'
+import type { ItemMapping, Source, StoredEntry, StoredMapping, SyncResponse } from './types'
 import { isMapping, isRecord, isTimestamp, isValidCategory, SOURCES } from './validate'
 
 const BATCH = 500
 const CLASSIFY_LIMIT = 50
+const CLASSIFY_FLUSH_BATCH = 8
 const MAX_FAILURES = 3
 const SYNC_TIMEOUT = 30_000
 // Longer than the server's own classifier timeout, so its "pending" answer arrives.
@@ -82,6 +83,10 @@ async function dirtyRows(): Promise<Rows> {
   }))
 }
 
+function sameCategories(a: readonly string[] | undefined, b: readonly string[]): boolean {
+  return a !== undefined && a.length === b.length && a.every((name, i) => name === b[i])
+}
+
 /**
  * Stores one response. A full resync request makes every local row dirty (in the same transaction,
  * so a crash cannot lose it). If it is refused, the old cursor and server id are kept, so that a
@@ -91,6 +96,7 @@ async function apply(
   response: SyncResponse,
   sent: Rows,
   refused: boolean,
+  markBackedUp: boolean,
   epoch: number,
   expectedLedger: string,
 ): Promise<boolean> {
@@ -99,41 +105,73 @@ async function apply(
       return false
     }
     // A row edited while the request was in flight has a newer updated_at and stays dirty.
-    for (const row of sent.entries) {
-      const local = await db.entries.get(row.id)
-      if (local?.updated_at === row.updated_at) await db.entries.update(row.id, { dirty: 0 })
+    const entriesToPut = new Map<string, StoredEntry>()
+    if (sent.entries.length > 0) {
+      const currentSent = await db.entries.bulkGet(sent.entries.map((row) => row.id))
+      for (let i = 0; i < sent.entries.length; i++) {
+        const local = currentSent[i]
+        if (local && local.updated_at === sent.entries[i].updated_at && local.dirty !== 0) {
+          entriesToPut.set(local.id, { ...local, dirty: 0 })
+        }
+      }
     }
-    for (const row of sent.mappings) {
-      const local = await db.item_mappings.get(row.item)
-      if (local?.updated_at === row.updated_at) {
-        await db.item_mappings.update(row.item, { dirty: 0 })
+    const mappingsToPut = new Map<string, StoredMapping>()
+    if (sent.mappings.length > 0) {
+      const currentSent = await db.item_mappings.bulkGet(sent.mappings.map((row) => row.item))
+      for (let i = 0; i < sent.mappings.length; i++) {
+        const local = currentSent[i]
+        if (local && local.updated_at === sent.mappings[i].updated_at && local.dirty !== 0) {
+          mappingsToPut.set(local.item, { ...local, dirty: 0 })
+        }
       }
     }
 
     const { entries, item_mappings } = response.changes
-    const localEntries = await db.entries.bulkGet(entries.map((e) => e.id))
-    await db.entries.bulkPut(
-      entries
-        .filter((e, i) => !localEntries[i] || !entryBeats(localEntries[i], e))
-        .map((e) => ({ ...pickEntry(e), dirty: 0 as const })),
-    )
-    const localMappings = await db.item_mappings.bulkGet(item_mappings.map((m) => m.item))
-    await db.item_mappings.bulkPut(
-      item_mappings
-        .filter((m, i) => !localMappings[i] || !mappingBeats(localMappings[i], m))
-        .map((m) => ({ ...pickMapping(m), dirty: 0 as const })),
-    )
+    if (entries.length > 0) {
+      const localEntries = await db.entries.bulkGet(entries.map((e) => e.id))
+      for (let i = 0; i < entries.length; i++) {
+        const incoming = entries[i]
+        const local = entriesToPut.get(incoming.id) ?? localEntries[i]
+        if (!local || !entryBeats(local, incoming)) {
+          entriesToPut.set(incoming.id, { ...pickEntry(incoming), dirty: 0 })
+        }
+      }
+    }
+    if (entriesToPut.size > 0) await db.entries.bulkPut([...entriesToPut.values()])
+
+    if (item_mappings.length > 0) {
+      const localMappings = await db.item_mappings.bulkGet(item_mappings.map((m) => m.item))
+      for (let i = 0; i < item_mappings.length; i++) {
+        const incoming = item_mappings[i]
+        const local = mappingsToPut.get(incoming.item) ?? localMappings[i]
+        if (!local || !mappingBeats(local, incoming)) {
+          mappingsToPut.set(incoming.item, { ...pickMapping(incoming), dirty: 0 })
+        }
+      }
+    }
+    if (mappingsToPut.size > 0) await db.item_mappings.bulkPut([...mappingsToPut.values()])
 
     if (!refused) {
-      await setMeta('cursor', response.cursor)
-      await setMeta('server_id', response.server_id)
+      if ((await getMeta<number>('cursor')) !== response.cursor) {
+        await setMeta('cursor', response.cursor)
+      }
+      if ((await getMeta<string>('server_id')) !== response.server_id) {
+        await setMeta('server_id', response.server_id)
+      }
     }
-    if (response.categories.length > 0) await setMeta('categories', response.categories)
+    if (
+      response.categories.length > 0 &&
+      !sameCategories(await getMeta<string[]>('categories'), response.categories)
+    ) {
+      await setMeta('categories', response.categories)
+    }
     // Also when refused: this push raises a restored server's rev, maybe past our cursor, and then
     // it would not ask again.
     if (response.full_resync) {
       await db.entries.toCollection().modify({ dirty: 1 })
       await db.item_mappings.toCollection().modify({ dirty: 1 })
+    } else if (markBackedUp) {
+      await setMeta('last_backup_at', nowIso())
     }
     return true
   })
@@ -181,10 +219,15 @@ async function exchange(
     if (response.has_more && !response.full_resync && response.cursor <= (body.since ?? 0)) {
       throw new ApiError('server', t('The server returned a sync page without advancing its cursor.', '伺服器未更新同步游標，請稍後再試。'))
     }
-    if (!(await apply(response, sent, resynced && response.full_resync, epoch, ledger))) {
+    hasMore = response.has_more === true
+    const done =
+      !response.full_resync &&
+      !hasMore &&
+      queue.entries.length === 0 &&
+      queue.mappings.length === 0
+    if (!(await apply(response, sent, resynced && response.full_resync, done, epoch, ledger))) {
       return false
     }
-    hasMore = response.has_more === true
     if (response.full_resync) {
       // One resync per run. A second one waits for a later, debounced run: not backed up yet.
       if (resynced) {
@@ -195,58 +238,85 @@ async function exchange(
       queue = await dirtyRows()
     }
   } while (hasMore || queue.entries.length > 0 || queue.mappings.length > 0)
-  await db.transaction('rw', db.meta, async () => {
-    if (epoch !== getSessionEpoch() || (await getMeta<string>('ledger')) !== ledger) return
-    await setMeta('last_backup_at', nowIso())
-  })
   return epoch === getSessionEpoch()
 }
 
-/** Applies one classify answer to entries that are still pending with that item. */
-async function applyClassification(
-  key: string,
-  result: unknown,
-  epoch: number,
-  expectedLedger: string,
-): Promise<boolean> {
-  if (!isRecord(result)) return false
+interface ParsedClassification {
+  key: string
+  category: string | null
+  status: 'ok' | 'needs_review'
+  confidence: number | null
+  source: Source | null
+  mapping: ItemMapping | null
+}
+
+function parseClassification(key: string, result: unknown): ParsedClassification | null {
+  if (!isRecord(result)) return null
   const { category, status, confidence, source, mapping } = result
-  if (status !== 'ok' && status !== 'needs_review') return false
+  if (status !== 'ok' && status !== 'needs_review') return null
   // A filtered item has no model suggestion. Keep the entry and stop automatic retries.
-  if (!isValidCategory(category) && !(status === 'needs_review' && category === null)) return false
-  return db.transaction('rw', db.entries, db.item_mappings, db.meta, async () => {
-    if (epoch !== getSessionEpoch() || (await getMeta<string>('ledger')) !== expectedLedger) {
-      return false
-    }
-    if (
+  if (!isValidCategory(category) && !(status === 'needs_review' && category === null)) return null
+  return {
+    key,
+    category,
+    status,
+    confidence:
+      typeof confidence === 'number' && confidence >= 0 && confidence <= 1 ? confidence : null,
+    source: category !== null ? (SOURCES.includes(source) ? (source as Source) : 'jev') : null,
+    mapping:
       category !== null &&
       isMapping(mapping) &&
       mapping.item === key &&
       mapping.category === category
-    ) {
-      const incoming = pickMapping(mapping)
-      const local = await db.item_mappings.get(incoming.item)
-      if (!local || !mappingBeats(local, incoming)) {
-        await db.item_mappings.put({ ...incoming, dirty: 0 })
-      }
+        ? pickMapping(mapping)
+        : null,
+  }
+}
+
+/** Applies a batch of classify answers to entries that are still pending with those items. */
+async function applyClassifications(
+  batch: ParsedClassification[],
+  epoch: number,
+  expectedLedger: string,
+): Promise<boolean> {
+  if (batch.length === 0) return false
+  return db.transaction('rw', db.entries, db.item_mappings, db.meta, async () => {
+    if (epoch !== getSessionEpoch() || (await getMeta<string>('ledger')) !== expectedLedger) {
+      return false
     }
-    return (
-      (await db.entries
-        .where('status')
-        .equals('pending')
-        .filter((e) => !e.deleted && normalize(e.item) === key)
-        .modify((e) => {
-          e.category = category
-          e.status = status
-          e.confidence =
-            typeof confidence === 'number' && confidence >= 0 && confidence <= 1 ? confidence : null
-          if (category !== null) {
-            e.source = SOURCES.includes(source) ? (source as Source) : 'jev'
-          }
-          e.updated_at = bumpIso(e.updated_at)
-          e.dirty = 1
-        })) > 0
+    const mappings = batch.map((c) => c.mapping).filter((m): m is ItemMapping => m !== null)
+    if (mappings.length > 0) {
+      const localMappings = await db.item_mappings.bulkGet(mappings.map((m) => m.item))
+      const mappingsToPut = mappings
+        .filter((incoming, i) => {
+          const local = localMappings[i]
+          return !local || !mappingBeats(local, incoming)
+        })
+        .map((incoming) => ({ ...incoming, dirty: 0 as const }))
+      if (mappingsToPut.length > 0) await db.item_mappings.bulkPut(mappingsToPut)
+    }
+    const byKey = new Map(batch.map((c) => [c.key, c]))
+    const pendingRows = await db.entries
+      .where('status')
+      .equals('pending')
+      .filter((e) => !e.deleted && byKey.has(normalize(e.item)))
+      .toArray()
+    if (pendingRows.length === 0) return false
+    await db.entries.bulkPut(
+      pendingRows.map((entry) => {
+        const c = byKey.get(normalize(entry.item))!
+        return {
+          ...entry,
+          category: c.category,
+          status: c.status,
+          confidence: c.confidence,
+          source: c.source ?? entry.source,
+          updated_at: bumpIso(entry.updated_at),
+          dirty: 1 as const,
+        }
+      }),
     )
+    return true
   })
 }
 
@@ -283,6 +353,12 @@ async function classifyPending(
   let changed = false
   let failure: unknown
   let failed = 0 // consecutive
+  const batch: ParsedClassification[] = []
+  const flush = async () => {
+    if (batch.length === 0 || epoch !== getSessionEpoch()) return
+    const pendingBatch = batch.splice(0, batch.length)
+    if (await applyClassifications(pendingBatch, epoch, ledger)) changed = true
+  }
   for (const [key, { item, amount }] of shuffle([...items]).slice(0, CLASSIFY_LIMIT)) {
     if (again || failed >= MAX_FAILURES || epoch !== getSessionEpoch()) break
     try {
@@ -295,7 +371,11 @@ async function classifyPending(
       )
       if (epoch !== getSessionEpoch()) return
       failed = isRecord(result) && result.status !== 'pending' ? 0 : failed + 1
-      if (await applyClassification(key, result, epoch, ledger)) changed = true
+      const parsed = parseClassification(key, result)
+      if (parsed) {
+        batch.push(parsed)
+        if (batch.length >= CLASSIFY_FLUSH_BATCH) await flush()
+      }
     } catch (error) {
       if (epoch !== getSessionEpoch()) return
       failure ??= error
@@ -304,7 +384,9 @@ async function classifyPending(
       if (!(error instanceof ApiError && error.kind === 'server')) break
     }
   }
-  if (changed && epoch === getSessionEpoch()) await exchange(settings, epoch, signal)
+  await flush()
+  const canExchange = !failure || (failure instanceof ApiError && failure.kind === 'server')
+  if (changed && canExchange && epoch === getSessionEpoch()) await exchange(settings, epoch, signal)
   if (failure && epoch === getSessionEpoch()) throw failure
 }
 
@@ -350,6 +432,8 @@ let again = false
  * the returned state.
  */
 export function syncNow(): Promise<SyncState> {
+  clearTimeout(timer)
+  timer = undefined
   if (running) {
     again = true
     return running
@@ -366,6 +450,14 @@ export function syncNow(): Promise<SyncState> {
     }
   })()
   return running
+}
+
+/** Aborts an in-flight network request (e.g. when going offline) so a dead socket does not stall recovery. */
+export function abortSync(): void {
+  clearTimeout(timer)
+  timer = undefined
+  again = false
+  activeController?.abort()
 }
 
 let timer: ReturnType<typeof setTimeout> | undefined

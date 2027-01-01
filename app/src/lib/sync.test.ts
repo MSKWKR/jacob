@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { db, getMeta, setMeta } from './db'
 import { addEntry, deleteEntry, setCategory, updateEntry } from './entries'
 import { getCategories } from './settings'
-import { getSnapshot, requestSync, subscribe, syncNow } from './sync'
+import { abortSync, getSnapshot, requestSync, subscribe, syncNow } from './sync'
 import { FakeServer, resetDb, setTestDevice } from './testing'
 import type { Entry } from './types'
 
@@ -565,5 +565,58 @@ describe('classification', () => {
       dirty: 0,
     })
     expect(await getMeta('last_backup_at')).toBeDefined()
+  })
+
+  it('batches classification writes and still persists results received before a failure', async () => {
+    for (let i = 0; i < 12; i++) await add(`item ${i}`)
+    server.classify = found('Food')
+    server.during = (path, call) =>
+      path === '/api/v1/classify' && call === 11 ? new Response('', { status: 429 }) : undefined
+    const txSpy = vi.spyOn(db, 'transaction')
+    try {
+      expect(await syncNow()).toMatchObject({ status: 'error', error: 'busy' })
+    } finally {
+      txSpy.mockRestore()
+    }
+
+    // First 8 flush in one batch, items 9-10 flush on exit after item 11 aborts the loop.
+    const classified = (await db.entries.toArray()).filter((e) => e.status === 'ok')
+    expect(classified).toHaveLength(10)
+    // Does not hammer the server with a follow-up exchange after a 429 rate-limit failure.
+    expect(server.syncs).toHaveLength(1)
+    // Far fewer write transactions than the 10 individual classifications.
+    const rwCalls = txSpy.mock.calls.filter(([mode]) => mode === 'rw')
+    expect(rwCalls.length).toBeLessThanOrEqual(4)
+  })
+
+  it('aborts a hanging sync immediately when going offline without running a queued retry', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        (_url: string, init: RequestInit) =>
+          new Promise((_resolve, reject) => {
+            init.signal?.addEventListener('abort', () => reject(new Error('aborted')))
+          }),
+      ),
+    )
+    const run = syncNow()
+    void syncNow() // Queues a follow-up pass.
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1), { interval: 0 })
+    abortSync()
+    expect(await run).toMatchObject({ status: 'error', error: 'unreachable' })
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('cancels a pending debounced requestSync when syncNow runs immediately', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    await add('coffee')
+    server.classify = found('Food')
+    requestSync()
+    const run = syncNow()
+    await vi.advanceTimersByTimeAsync(2000)
+    vi.useRealTimers()
+    expect((await run).status).toBe('ok')
+    // Only the initial push + post-classify push (no redundant pass from the stale debounce timer).
+    expect(server.syncs).toHaveLength(2)
   })
 })
