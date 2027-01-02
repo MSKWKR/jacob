@@ -381,7 +381,7 @@ test('color themes persist across modes and use a dropdown on mobile', async ({ 
   const swatches = page.getByRole('radiogroup', { name: 'Color theme' })
   await expect(swatches).toHaveCount(0)
   await expect(dropdown).toHaveValue('default')
-  await expect(dropdown.locator('option')).toHaveCount(21)
+  await expect(dropdown.locator('option')).toHaveCount(28)
   await dropdown.selectOption({ label: 'Sunset' })
   await goTo(page, 'Entries')
   const addButton = page.getByRole('button', { name: 'Add entry' })
@@ -400,8 +400,10 @@ test('color themes persist across modes and use a dropdown on mobile', async ({ 
   const gradients = await swatches.locator('span').evaluateAll((items) =>
     items.map((item) => getComputedStyle(item).backgroundImage),
   )
-  expect(new Set(gradients).size).toBe(21)
+  expect(new Set(gradients).size).toBe(28)
   expect(gradients).not.toContain('none')
+  await swatches.getByRole('radio', { name: 'Graphite' }).check()
+  await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute('content', /#252525/i)
   await swatches.getByRole('radio', { name: 'Default' }).check()
   await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(16, 26, 24)')
 })

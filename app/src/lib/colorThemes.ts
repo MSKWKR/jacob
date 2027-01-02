@@ -21,6 +21,13 @@ export const colorThemes = [
   { id: 'amber', name: 'Amber', zh: '琥珀' },
   { id: 'tangerine', name: 'Tangerine', zh: '橘子' },
   { id: 'ember', name: 'Ember', zh: '餘燼' },
+  { id: 'graphite', name: 'Graphite', zh: '石墨' },
+  { id: 'slate', name: 'Slate', zh: '板岩' },
+  { id: 'matcha', name: 'Matcha', zh: '抹茶' },
+  { id: 'sand', name: 'Sand', zh: '暖沙' },
+  { id: 'espresso', name: 'Espresso', zh: '深焙' },
+  { id: 'terracotta', name: 'Terracotta', zh: '赤陶' },
+  { id: 'merlot', name: 'Merlot', zh: '酒紅' },
 ]
 
 export type ColorTheme = typeof colorThemes[number]

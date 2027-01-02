@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { defaultColorTheme, findColorTheme } from './colorThemes'
+import { colorThemes, defaultColorTheme, findColorTheme } from './colorThemes'
 import {
   applySavedTheme,
   getColorTheme,
@@ -141,5 +141,16 @@ describe('theme', () => {
     expect(seen).toEqual(['dark'])
 
     unsubscribe()
+  })
+
+  it('defines unique color themes with bilingual names and resolves new themes', () => {
+    const ids = colorThemes.map((theme) => theme.id)
+    expect(ids).toHaveLength(28)
+    expect(new Set(ids).size).toBe(ids.length)
+    for (const theme of colorThemes) {
+      expect(theme.name.trim()).not.toBe('')
+      expect(theme.zh.trim()).not.toBe('')
+    }
+    expect(findColorTheme('graphite')).toEqual({ id: 'graphite', name: 'Graphite', zh: '石墨' })
   })
 })

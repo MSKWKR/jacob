@@ -126,3 +126,46 @@
   --palette-action: light-dark(#A22214, #FFA34D);
   --surface-dark: #351E1E;
 }
+
+/* Earth & neutral palettes */
+[data-color-theme='graphite'] {
+  --tone-1: #252525; --tone-2: #545454; --tone-3: #7D7D7D; --tone-4: #CFCFCF;
+  --palette-action: light-dark(#252525, #CFCFCF);
+  --surface-dark: #252525;
+}
+
+[data-color-theme='slate'] {
+  --tone-1: #1E293B; --tone-2: #475569; --tone-3: #94A3B8; --tone-4: #E2E8F0;
+  --palette-action: light-dark(#334155, #CBD5E1);
+  --surface-dark: #1E2633;
+}
+
+[data-color-theme='matcha'] {
+  --tone-1: #233322; --tone-2: #4A6741; --tone-3: #93B082; --tone-4: #E4EEDB;
+  --palette-action: light-dark(#3B5834, #B7D3A8);
+  --surface-dark: #1E291D;
+}
+
+[data-color-theme='sand'] {
+  --tone-1: #4B4033; --tone-2: #8C7A64; --tone-3: #C9BA9F; --tone-4: #F4EFE6;
+  --palette-action: light-dark(#645542, #E3D5BE);
+  --surface-dark: #27231D;
+}
+
+[data-color-theme='espresso'] {
+  --tone-1: #231710; --tone-2: #593A27; --tone-3: #A68265; --tone-4: #EDE2D5;
+  --palette-action: light-dark(#593A27, #DFC2A7);
+  --surface-dark: #261D18;
+}
+
+[data-color-theme='terracotta'] {
+  --tone-1: #4A1E14; --tone-2: #9E472A; --tone-3: #D98A63; --tone-4: #F7E4D8;
+  --palette-action: light-dark(#8F3D22, #F0AD8B);
+  --surface-dark: #2E1F1B;
+}
+
+[data-color-theme='merlot'] {
+  --tone-1: #340F17; --tone-2: #7A2334; --tone-3: #C97682; --tone-4: #F5E1E4;
+  --palette-action: light-dark(#7A2334, #F0A6B0);
+  --surface-dark: #2C1A1E;
+}
