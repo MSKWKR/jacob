@@ -22,6 +22,7 @@ function installDom(options: { saved?: string | null; prefersDark?: boolean } = 
     { media: '(prefers-color-scheme: light)', content: '#FFFFFF' },
     { media: '(prefers-color-scheme: dark)', content: '#1A2925' },
   ]
+  const colorScheme = { content: 'light dark' }
 
   Object.defineProperty(globalThis, 'window', {
     configurable: true,
@@ -53,6 +54,7 @@ function installDom(options: { saved?: string | null; prefersDark?: boolean } = 
     configurable: true,
     value: {
       documentElement: { dataset },
+      querySelector: (selector: string) => (selector === 'meta[name="color-scheme"]' ? colorScheme : null),
       querySelectorAll: () => metas,
     },
   })
@@ -61,6 +63,7 @@ function installDom(options: { saved?: string | null; prefersDark?: boolean } = 
     store,
     dataset,
     metas,
+    colorScheme,
     setSystemDark(next: boolean) {
       dark = next
       for (const listener of listeners) {
@@ -83,6 +86,7 @@ describe('theme', () => {
     expect(applySavedTheme()).toBe('dark')
     expect(env.dataset.theme).toBeUndefined()
     expect(env.metas.map((meta) => meta.content)).toEqual(['#FFFFFF', '#1A2925'])
+    expect(env.colorScheme.content).toBe('light dark')
   })
 
   it('persists an explicit preference and updates document attributes and theme-color', () => {
@@ -91,11 +95,13 @@ describe('theme', () => {
     expect(env.store.get('jacob-theme')).toBe('dark')
     expect(env.dataset.theme).toBe('dark')
     expect(env.metas.map((meta) => meta.content)).toEqual(['#1A2925', '#1A2925'])
+    expect(env.colorScheme.content).toBe('dark')
 
     setThemePreference('light')
     expect(env.store.get('jacob-theme')).toBe('light')
     expect(env.dataset.theme).toBe('light')
     expect(env.metas.map((meta) => meta.content)).toEqual(['#FFFFFF', '#FFFFFF'])
+    expect(env.colorScheme.content).toBe('light')
   })
 
   it('ignores invalid stored values', () => {

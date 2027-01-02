@@ -52,6 +52,10 @@ function syncThemeColor(): void {
     const dark = mode ? mode === 'dark' : meta.media.includes('dark')
     meta.content = dark ? darkSurface : '#FFFFFF'
   }
+  const colorScheme = document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]')
+  if (colorScheme) {
+    colorScheme.content = mode === 'light' || mode === 'dark' ? mode : 'light dark'
+  }
 }
 
 function applyColorTheme(theme: ColorTheme): void {

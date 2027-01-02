@@ -131,6 +131,7 @@ body {
   overflow: hidden;
   overflow-wrap: anywhere;
   color: var(--ink);
+  background: var(--paper);
 }
 
 #root {

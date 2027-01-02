@@ -32,6 +32,15 @@ test('tabs meet the bottom edge as the viewport grows, shrinks and scrolls', asy
   await connect(page, server)
   await expectBottomBar(page)
 
+  // Keep manifest free of a static theme_color so installed Android PWAs do not lock the
+  // bottom navigation bar to white in dark mode.
+  const manifestHref = await page.locator('link[rel="manifest"]').getAttribute('href')
+  expect(manifestHref).toBeTruthy()
+  const manifestRes = await page.request.get(new URL(manifestHref!, page.url()).toString())
+  expect(manifestRes.ok()).toBe(true)
+  expect(await manifestRes.json()).not.toHaveProperty('theme_color')
+  await expect(page.locator('meta[name="color-scheme"]')).toHaveAttribute('content', 'light dark')
+
   // Model browser controls taking up space, then retracting before the document catches up.
   const { width, height } = viewport!
   await page.setViewportSize({ width, height: height - 80 })

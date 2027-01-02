@@ -57,7 +57,10 @@ export default defineConfig(({ mode }) => ({
         id: './',
         start_url: './',
         scope: './',
-        theme_color: '#FFFFFF',
+        // Omit static theme_color so installed Android PWAs follow system dark/light mode for
+        // the bottom navigation bar instead of locking it to white; <meta name="theme-color">
+        // styles the status bar dynamically. Explicit undefined overrides vite-plugin-pwa's default.
+        theme_color: undefined,
         background_color: '#F8F8F4',
         icons: [
           { src: 'icon-180.png', sizes: '180x180', type: 'image/png' },
