@@ -381,7 +381,7 @@ test('color themes persist across modes and use a dropdown on mobile', async ({ 
   const swatches = page.getByRole('radiogroup', { name: 'Color theme' })
   await expect(swatches).toHaveCount(0)
   await expect(dropdown).toHaveValue('default')
-  await expect(dropdown.locator('option')).toHaveCount(28)
+  await expect(dropdown.locator('option')).toHaveCount(35)
   await dropdown.selectOption({ label: 'Sunset' })
   await goTo(page, 'Entries')
   const addButton = page.getByRole('button', { name: 'Add entry' })
@@ -397,15 +397,26 @@ test('color themes persist across modes and use a dropdown on mobile', async ({ 
   await page.setViewportSize({ width: 1280, height: 900 })
   await expect(dropdown).toHaveCount(0)
   await expect(swatches.getByRole('radio', { name: 'Sunset' })).toBeChecked()
-  const gradients = await swatches.locator('span').evaluateAll((items) =>
+  const backgrounds = await swatches.locator('span').evaluateAll((items) =>
     items.map((item) => getComputedStyle(item).backgroundImage),
   )
-  expect(new Set(gradients).size).toBe(28)
-  expect(gradients).not.toContain('none')
+  expect(new Set(backgrounds).size).toBe(35)
+  expect(backgrounds).not.toContain('none')
   await swatches.getByRole('radio', { name: 'Graphite' }).check()
   await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute('content', /#252525/i)
+  await swatches.getByRole('radio', { name: 'EVA' }).check()
+  await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute('content', /#1d1a2f/i)
+  await goTo(page, 'Entries')
+  const card = page.locator('.spending-card')
+  await expect(card).toHaveCSS('background-image', /url\(/)
+  await page.reload()
+  await expect(card).toHaveCSS('background-image', /url\(/)
+  await goTo(page, 'Settings')
   await swatches.getByRole('radio', { name: 'Default' }).check()
   await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(16, 26, 24)')
+  await goTo(page, 'Entries')
+  await expect(card).toHaveCSS('background-image', /^linear-gradient\(/)
+  await expect(card).not.toHaveCSS('background-image', /url\(/)
 })
 
 test('imports a third-party CSV with category/payment mapping and skips duplicates on re-import', async ({

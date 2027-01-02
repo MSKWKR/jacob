@@ -169,3 +169,545 @@
   --palette-action: light-dark(#7A2334, #F0A6B0);
   --surface-dark: #2C1A1E;
 }
+
+/* ==========================================================================
+ * Special pop-culture patterned themes
+ * Each pairs bespoke inline SVG art with header trim, recolored wordmark
+ * compartments, themed spending-card framing, and subtle page atmosphere.
+ * ========================================================================== */
+
+/* Shared reset for the default soft orb highlights on patterned spending cards. */
+:root:is(
+  [data-color-theme='red-wave'],
+  [data-color-theme='eva-01'],
+  [data-color-theme='gundam'],
+  [data-color-theme='night-city'],
+  [data-color-theme='anya'],
+  [data-color-theme='metal-gear'],
+  [data-color-theme='reze']
+) {
+  --header-accent-height: 3px;
+}
+
+:root:is(
+  [data-color-theme='red-wave'],
+  [data-color-theme='eva-01'],
+  [data-color-theme='gundam'],
+  [data-color-theme='night-city'],
+  [data-color-theme='anya'],
+  [data-color-theme='metal-gear'],
+  [data-color-theme='reze']
+) .spending-card::before {
+  content: none;
+}
+
+:root:is(
+  [data-color-theme='red-wave'],
+  [data-color-theme='eva-01'],
+  [data-color-theme='gundam'],
+  [data-color-theme='night-city'],
+  [data-color-theme='anya'],
+  [data-color-theme='metal-gear'],
+  [data-color-theme='reze']
+) .spending-card::after {
+  inset: 0;
+  left: 0;
+  top: 0;
+  width: auto;
+  aspect-ratio: auto;
+  border-radius: inherit;
+  box-shadow: none;
+  background: none;
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* 1. Red Wave — PewDiePie inspired crimson topographic stripes */
+[data-color-theme='red-wave'] {
+  --palette-action: light-dark(#c41230, #ff6175);
+  --surface-dark: #1c191d;
+  --wave: url('./themes/red-wave.svg');
+  --mark-1: #ff203c;
+  --mark-2: #ff6175;
+  --mark-3: #8f0d24;
+  --header-accent: linear-gradient(90deg, #0c0b0e 0%, #ff203c 35%, #ff6175 68%, #0c0b0e 100%);
+  --palette-tab-accent: linear-gradient(90deg, #ff203c, #ff6175);
+  --page-flair: radial-gradient(560px 260px at 90% 0%, rgb(255 32 60 / 0.06), transparent 72%);
+}
+
+.color-themes label > [data-color-theme='red-wave'] {
+  background: var(--wave) 58% 45% / cover;
+}
+
+:root[data-color-theme='red-wave'] .spending-card {
+  --summary-button: #0c0b0ed9;
+  --summary-button-hover: #381822;
+  --summary-button-edge: rgb(255 32 60 / 0.55);
+  --card-accent: #ff4d63;
+  --card-divider: rgb(255 32 60 / 0.3);
+  --card-shadow:
+    inset 0 1px 0 rgb(255 97 117 / 0.42),
+    inset 0 0 0 1px rgb(255 32 60 / 0.4),
+    0 10px 28px -12px rgb(255 32 60 / 0.32);
+  color-scheme: dark;
+  color: white;
+  background:
+    linear-gradient(to top, #0c0b0e 6%, #0c0b0ee6 28%, transparent 56%),
+    linear-gradient(105deg, #0c0b0e 27%, #0c0b0ec9 41%, transparent 70%),
+    var(--wave) right center / 78% 100% no-repeat #0c0b0e;
+}
+
+:root[data-color-theme='red-wave'] .spending-card::after {
+  content: none;
+}
+
+/* 2. EVA-01 — Neon Genesis Evangelion Unit-01 (#3f6d4e #8bd450 #1d1a2f #965fd4 #734f9a) */
+[data-color-theme='eva-01'] {
+  --palette-action: light-dark(#734f9a, #8bd450);
+  --surface-dark: #1d1a2f;
+  --mark-1: #965fd4;
+  --mark-2: #8bd450;
+  --mark-3: #3f6d4e;
+  --header-accent: linear-gradient(90deg, #1d1a2f 0%, #734f9a 24%, #965fd4 52%, #8bd450 78%, #3f6d4e 100%);
+  --palette-tab-accent: linear-gradient(90deg, #965fd4, #8bd450);
+  --page-flair:
+    radial-gradient(540px 260px at 88% 0%, rgb(139 212 80 / 0.08), transparent 70%),
+    radial-gradient(480px 260px at 10% 10%, rgb(150 95 212 / 0.08), transparent 72%);
+}
+
+.color-themes label > [data-color-theme='eva-01'] {
+  background: url('./themes/eva-01.svg?inline') right 47% / cover;
+}
+
+:root[data-color-theme='eva-01'] .spending-card {
+  --total-edge: max(36%, 124px);
+  --card-photo: url('./themes/eva-01.webp');
+  --photo-base: #1d1a2f;
+  --photo-span: 292px;
+  --photo-position: right -10px top -22px;
+  --photo-size: auto max(124%, 326px);
+  --summary-button: #1d1a2fe0;
+  --summary-button-hover: #322650;
+  --summary-button-edge: rgb(139 212 80 / 0.65);
+  --card-accent: #8bd450;
+  --card-divider: rgb(139 212 80 / 0.32);
+  --card-shadow:
+    inset 0 2px 0 #8bd450,
+    inset 0 0 0 1px rgb(150 95 212 / 0.55),
+    0 12px 30px -12px rgb(115 79 154 / 0.45);
+  color-scheme: dark;
+  color: #f7f6ff;
+  background: var(--photo-background);
+}
+
+:root[data-color-theme='eva-01'] .spending-card:has(.spent[data-long='true']) {
+  --total-edge: max(42%, 174px);
+}
+
+:root[data-color-theme='eva-01'] .spending-stats {
+  border-image: linear-gradient(to right, var(--card-divider) 54%, transparent 78%) 1;
+}
+
+/* Keep the eye below the summary button as the card gets shorter. */
+@media (max-width: 1080px) {
+  :root[data-color-theme='eva-01'] .spending-card {
+    --photo-span: 248px;
+    --photo-size: auto max(118%, 272px);
+    --photo-position: right -8px top -14px;
+  }
+}
+
+@media (max-width: 620px) {
+  :root[data-color-theme='eva-01'] .spending-card {
+    --photo-span: 218px;
+    --photo-size: auto max(116%, 248px);
+    --photo-position: right -12px top -12px;
+  }
+}
+
+:root:is([data-color-theme='eva-01'], [data-color-theme='gundam'], [data-color-theme='night-city'], [data-color-theme='anya'], [data-color-theme='metal-gear'], [data-color-theme='reze']) .spending-hero {
+  min-height: 104px;
+}
+
+:root[data-color-theme='eva-01'] .spent {
+  text-shadow: 0 1px 4px #1d1a2f;
+}
+
+/* NERV tactical HUD micro-scanlines and corner framing */
+:root[data-color-theme='eva-01'] .spending-card::after {
+  background:
+    linear-gradient(#8bd450, #8bd450) left 12px top 12px / 12px 2px no-repeat,
+    linear-gradient(#8bd450, #8bd450) left 12px top 12px / 2px 12px no-repeat,
+    linear-gradient(#8bd450, #8bd450) right 12px bottom 12px / 12px 2px no-repeat,
+    linear-gradient(#8bd450, #8bd450) right 12px bottom 12px / 2px 12px no-repeat,
+    repeating-linear-gradient(0deg, transparent 0 3px, rgb(139 212 80 / 0.03) 3px 4px);
+}
+
+/* 3. Gundam — Mobile Suit Gundam Hathaway (RX-105 Xi Gundam white, navy, crimson & gold) */
+[data-color-theme='gundam'] {
+  --palette-action: light-dark(#1e3d84, #6aa6ff);
+  --surface-dark: #161d2e;
+  --mark-1: #1e3d84;
+  --mark-2: #f0b429;
+  --mark-3: #d9382e;
+  --header-accent: linear-gradient(90deg, #1e3d84 0% 54%, #d9382e 54% 78%, #f0b429 78% 100%);
+  --palette-tab-accent: linear-gradient(90deg, #1e3d84, #d9382e 58%, #f0b429);
+  --page-flair:
+    radial-gradient(560px 260px at 88% 0%, light-dark(rgb(30 61 132 / 0.06), rgb(106 166 255 / 0.07)), transparent 72%),
+    radial-gradient(420px 220px at 12% 8%, light-dark(rgb(217 56 46 / 0.04), rgb(240 180 41 / 0.05)), transparent 70%);
+}
+
+.color-themes label > [data-color-theme='gundam'] {
+  background: url('./themes/gundam.svg?inline') right 40% / auto 115% no-repeat light-dark(#f4f6fa, #131928);
+}
+
+:root[data-color-theme='gundam'] .spending-card {
+  --total-edge: max(36%, 124px);
+  --card-photo: url('./themes/gundam.webp');
+  --photo-base: light-dark(#f4f6fa, #131928);
+  --photo-span: 320px;
+  --photo-position: right -16px top -14px;
+  --photo-size: auto max(112%, 296px);
+  --summary-button: light-dark(#172f63eb, #131928e6);
+  --summary-button-hover: light-dark(#24448a, #243359);
+  --summary-button-edge: light-dark(rgb(23 47 99 / 0.35), rgb(240 180 41 / 0.65));
+  --card-accent: light-dark(#c92c23, #f6c945);
+  --card-divider: light-dark(rgb(23 47 99 / 0.18), rgb(106 166 255 / 0.32));
+  --card-shadow:
+    inset 0 2px 0 light-dark(#1e3d84, #f6c945),
+    inset 0 0 0 1px light-dark(rgb(23 47 99 / 0.2), rgb(106 166 255 / 0.38)),
+    0 12px 28px -14px light-dark(rgb(23 47 99 / 0.24), rgb(30 61 132 / 0.45));
+  color: light-dark(#14203b, #f4f7ff);
+  background: var(--photo-background);
+}
+
+/* Keep the V-fin tips inside the card and the eye below the shortcut. */
+@media (max-width: 1080px) {
+  :root[data-color-theme='gundam'] .spending-card {
+    --photo-span: 274px;
+    --photo-size: auto max(108%, 256px);
+    --photo-position: right -16px top -10px;
+  }
+}
+
+@media (max-width: 620px) {
+  :root[data-color-theme='gundam'] .spending-card {
+    --photo-span: 224px;
+    --photo-size: auto max(106%, 228px);
+    --photo-position: right -18px top -8px;
+  }
+}
+
+:root[data-color-theme='gundam'] .spending-card:has(.spent[data-long='true']) {
+  --total-edge: max(43%, 178px);
+}
+
+:root[data-color-theme='gundam'] .spent[data-long='true'] {
+  text-shadow: 0 0 4px var(--photo-base);
+}
+
+:root[data-color-theme='gundam'] .spending-stats {
+  border-image: linear-gradient(to right, var(--card-divider) 64%, transparent 88%) 1;
+}
+
+:root[data-color-theme='gundam'] .spending-card button {
+  color: #f7f9ff;
+}
+
+:root[data-color-theme='gundam'] .spending-card::after {
+  content: none;
+}
+
+/* 4. Night City — Cyberpunk: Edgerunners electric yellow, obsidian, cyan & crimson */
+[data-color-theme='night-city'] {
+  --palette-action: light-dark(#005d6e, #fafd12);
+  --surface-dark: #141620;
+  --mark-1: #fafd12;
+  --mark-2: #5ce1dd;
+  --mark-3: #f03a47;
+  --header-accent: linear-gradient(90deg, #fafd12 0% 56%, #5ce1dd 56% 82%, #f03a47 82% 100%);
+  --palette-tab-accent: linear-gradient(90deg, #fafd12, #5ce1dd 66%, #f03a47);
+  --page-flair:
+    radial-gradient(540px 260px at 90% 0%, light-dark(rgb(250 253 18 / 0.16), rgb(250 253 18 / 0.08)), transparent 70%),
+    radial-gradient(440px 240px at 10% 8%, light-dark(rgb(92 225 221 / 0.1), rgb(92 225 221 / 0.07)), transparent 72%);
+}
+
+.color-themes label > [data-color-theme='night-city'] {
+  background: url('./themes/night-city.svg?inline') center / cover #fafd12;
+}
+
+:root[data-color-theme='night-city'] .spending-card {
+  --total-edge: max(36%, 124px);
+  --card-photo: url('./themes/night-city.webp');
+  --photo-base: light-dark(#fafd12, #10121c);
+  --photo-position: right 22px bottom 8px;
+  --photo-size: auto 218px;
+  --summary-button: light-dark(#0d0f18eb, #0d0f18eb);
+  --summary-button-hover: light-dark(#1f2438, #1f2840);
+  --summary-button-edge: light-dark(rgb(13 15 24 / 0.4), rgb(92 225 221 / 0.72));
+  --card-accent: light-dark(#c8183c, #fafd12);
+  --card-divider: light-dark(rgb(13 15 24 / 0.2), rgb(92 225 221 / 0.34));
+  --card-shadow:
+    inset 0 2px 0 light-dark(#0d0f18, #fafd12),
+    inset 0 0 0 1px light-dark(rgb(13 15 24 / 0.22), rgb(92 225 221 / 0.45)),
+    0 12px 28px -12px light-dark(rgb(13 15 24 / 0.22), rgb(92 225 221 / 0.3));
+  color: light-dark(#0d0f18, #f9fbff);
+  background:
+    radial-gradient(ellipse 96% 110px at bottom left, var(--photo-base) 70%, transparent),
+    linear-gradient(to right, var(--photo-base) var(--total-edge), transparent calc(var(--total-edge) + 18%)),
+    var(--card-photo) var(--photo-position) / var(--photo-size) no-repeat,
+    linear-gradient(106deg, var(--photo-base) 62%, light-dark(#fafd12, #fafd12) 62.3%);
+}
+
+:root[data-color-theme='night-city'] .spending-card:has(.spent[data-long='true']) {
+  --total-edge: max(42%, 174px);
+}
+
+:root[data-color-theme='night-city'] .spending-stats {
+  border-image: linear-gradient(to right, var(--card-divider) 54%, transparent 78%) 1;
+}
+
+:root[data-color-theme='night-city'] .spending-card button {
+  color: #fafd12;
+}
+
+:root[data-color-theme='night-city'] .spending-card::after {
+  background:
+    linear-gradient(light-dark(#0d0f18, #5ce1dd), light-dark(#0d0f18, #5ce1dd)) right 28px bottom 8px / 22px 2px no-repeat,
+    linear-gradient(#f03a47, #f03a47) right 16px bottom 8px / 8px 2px no-repeat;
+}
+
+@media (max-width: 1080px) {
+  :root[data-color-theme='night-city'] .spending-card {
+    --photo-size: auto 202px;
+    --photo-position: right 14px bottom 6px;
+  }
+}
+
+@media (max-width: 620px) {
+  :root[data-color-theme='night-city'] .spending-card {
+    --photo-size: auto 186px;
+    --photo-position: right 8px bottom 4px;
+  }
+}
+
+/* 5. Anya — Spy × Family sakura spring pink, sunlit cream, emerald eyes & cocoa beret */
+[data-color-theme='anya'] {
+  --palette-action: light-dark(#b03f5d, #f7a6b9);
+  --surface-dark: #1f161b;
+  --mark-1: #f59bb0;
+  --mark-2: #52b788;
+  --mark-3: #f2c56b;
+  --header-accent: linear-gradient(90deg, #3b252b 0% 14%, #f59bb0 14% 54%, #f5d284 54% 80%, #52b788 80% 100%);
+  --palette-tab-accent: linear-gradient(90deg, #e07691, #f2c56b 68%, #52b788);
+  --page-flair:
+    radial-gradient(560px 260px at 88% 0%, light-dark(rgb(245 155 176 / 0.16), rgb(247 166 185 / 0.08)), transparent 72%),
+    radial-gradient(460px 240px at 12% 8%, light-dark(rgb(245 210 132 / 0.14), rgb(82 183 136 / 0.06)), transparent 70%);
+}
+
+.color-themes label > [data-color-theme='anya'] {
+  background: url('./themes/anya.svg?inline') center / cover #fce4e0;
+}
+
+:root[data-color-theme='anya'] .spending-card {
+  --total-edge: max(35%, 124px);
+  --card-photo: url('./themes/anya.webp');
+  --photo-base: light-dark(#fff5e6, #22171c);
+  --photo-span: 390px;
+  --photo-position: right -12px top -10px;
+  --photo-size: auto max(112%, 296px);
+  --summary-button: light-dark(#3b252be8, #22171ce8);
+  --summary-button-hover: light-dark(#52353d, #38252d);
+  --summary-button-edge: light-dark(rgb(245 190 202 / 0.65), rgb(247 166 185 / 0.62));
+  --card-accent: light-dark(#be3e5f, #f7a6b9);
+  --card-divider: light-dark(rgb(59 37 43 / 0.18), rgb(247 166 185 / 0.3));
+  --card-shadow:
+    inset 0 2px 0 light-dark(#e37893, #f7a6b9),
+    inset 0 0 0 1px light-dark(rgb(185 88 114 / 0.24), rgb(247 166 185 / 0.34)),
+    0 12px 28px -14px light-dark(rgb(176 63 93 / 0.24), rgb(59 37 43 / 0.5));
+  color: light-dark(#362228, #fff6f0);
+  background: var(--photo-background);
+}
+
+:root[data-color-theme='anya'] .spending-card:has(.spent[data-long='true']) {
+  --total-edge: max(42%, 174px);
+}
+
+:root[data-color-theme='anya'] .spending-stats {
+  border-image: linear-gradient(to right, var(--card-divider) 54%, transparent 78%) 1;
+}
+
+:root[data-color-theme='anya'] .spending-card button {
+  color: #fff8f4;
+}
+
+:root[data-color-theme='anya'] .spending-card::after {
+  content: none;
+}
+
+@media (max-width: 1080px) {
+  :root[data-color-theme='anya'] .spending-card {
+    --photo-span: 320px;
+    --photo-size: auto max(110%, 256px);
+    --photo-position: right -10px top -8px;
+  }
+}
+
+@media (max-width: 620px) {
+  :root[data-color-theme='anya'] .spending-card {
+    --photo-span: 244px;
+    --photo-size: auto max(108%, 228px);
+    --photo-position: right -16px top -6px;
+  }
+}
+
+/* 6. Metal Gear — Yoji Shinkawa sumi-e ink portrait & seafoam/steel-blue wash */
+[data-color-theme='metal-gear'] {
+  --palette-action: light-dark(#215763, #85d1c4);
+  --surface-dark: #141c24;
+  --mark-1: #85d1c4;
+  --mark-2: #5485b5;
+  --mark-3: #837fc2;
+  --header-accent: linear-gradient(90deg, #111622 0%, #5485b5 36%, #85d1c4 72%, #837fc2 100%);
+  --palette-tab-accent: linear-gradient(90deg, #5485b5, #85d1c4);
+  --page-flair:
+    radial-gradient(560px 260px at 88% 0%, light-dark(rgb(126 199 186 / 0.12), rgb(133 209 196 / 0.07)), transparent 72%),
+    radial-gradient(460px 240px at 12% 8%, light-dark(rgb(84 133 181 / 0.08), rgb(131 127 194 / 0.06)), transparent 70%);
+}
+
+.color-themes label > [data-color-theme='metal-gear'] {
+  background: url('./themes/metal-gear.svg?inline') center / cover #f2f6f7;
+}
+
+:root[data-color-theme='metal-gear'] .spending-card {
+  --total-edge: max(36%, 124px);
+  --card-photo: url('./themes/metal-gear.webp');
+  --photo-base: light-dark(#f2f6f7, #0f151e);
+  --photo-span: 340px;
+  --photo-position: right -6px top -14px;
+  --photo-size: auto max(112%, 296px);
+  --summary-button: light-dark(#121722e8, #0d141ce8);
+  --summary-button-hover: light-dark(#223244, #1b2d3b);
+  --summary-button-edge: light-dark(rgb(18 23 34 / 0.35), rgb(133 209 196 / 0.55));
+  --card-accent: light-dark(#215c69, #8cd9cb);
+  --card-divider: light-dark(rgb(18 23 34 / 0.18), rgb(133 209 196 / 0.3));
+  --card-shadow: light-dark(
+    inset 0 2px 0 #121722,
+    inset 0 1px 0 rgb(133 209 196 / 0.45)
+  ), inset 0 0 0 1px light-dark(rgb(18 23 34 / 0.2), rgb(133 209 196 / 0.34)),
+    0 12px 28px -14px light-dark(rgb(18 23 34 / 0.22), rgb(84 133 181 / 0.36));
+  color: light-dark(#121722, #edf6f5);
+  background: var(--photo-background);
+}
+
+/* Switch Metal Gear's card to the Shadow Moses negative ink-wash portrait in dark mode. */
+@media (prefers-color-scheme: dark) {
+  :root[data-color-theme='metal-gear']:not([data-theme='light']) .spending-card {
+    --card-photo: url('./themes/metal-gear-dark.webp');
+  }
+}
+
+:root[data-color-theme='metal-gear'][data-theme='dark'] .spending-card {
+  --card-photo: url('./themes/metal-gear-dark.webp');
+}
+
+:root[data-color-theme='metal-gear'] .spending-card:has(.spent[data-long='true']) {
+  --total-edge: max(42%, 174px);
+}
+
+:root[data-color-theme='metal-gear'] .spending-stats {
+  border-image: linear-gradient(to right, var(--card-divider) 54%, transparent 78%) 1;
+}
+
+:root[data-color-theme='metal-gear'] .spending-card button {
+  color: #eef7f5;
+}
+
+/* Subtle tactical Codec corner brackets */
+:root[data-color-theme='metal-gear'] .spending-card::after {
+  background:
+    linear-gradient(light-dark(#121722, #85d1c4), light-dark(#121722, #85d1c4)) left 12px top 12px / 10px 1.5px no-repeat,
+    linear-gradient(light-dark(#121722, #85d1c4), light-dark(#121722, #85d1c4)) left 12px top 12px / 1.5px 10px no-repeat,
+    linear-gradient(light-dark(#121722, #85d1c4), light-dark(#121722, #85d1c4)) right 12px bottom 10px / 10px 1.5px no-repeat,
+    linear-gradient(light-dark(#121722, #85d1c4), light-dark(#121722, #85d1c4)) right 12px bottom 10px / 1.5px 10px no-repeat;
+}
+
+@media (max-width: 1080px) {
+  :root[data-color-theme='metal-gear'] .spending-card {
+    --photo-span: 280px;
+    --photo-size: auto max(110%, 256px);
+    --photo-position: right -6px top -14px;
+  }
+}
+
+@media (max-width: 620px) {
+  :root[data-color-theme='metal-gear'] .spending-card {
+    --photo-span: 224px;
+    --photo-size: auto max(108%, 230px);
+    --photo-position: right -8px top -14px;
+  }
+}
+
+/* 7. Reze — violet hair, emerald eyes and a moonlit garden */
+[data-color-theme='reze'] {
+  --palette-action: light-dark(#662b94, #d09aff);
+  --surface-dark: #151527;
+  --mark-1: #8b42c4;
+  --mark-2: #19b890;
+  --mark-3: #f074a5;
+  --header-accent: linear-gradient(90deg, #052c3e, #0eac88 26%, #6823a9 55%, #f074a5 83%, #ffcf42);
+  --palette-tab-accent: linear-gradient(90deg, #16bd8d, #9950d3, #f074a5);
+  --page-flair: radial-gradient(ellipse at top right, rgb(151 65 202 / 0.08), transparent 50%);
+}
+
+.color-themes label > [data-color-theme='reze'] {
+  background: url('./themes/reze.svg?inline') center / cover #07182a;
+}
+
+:root[data-color-theme='reze'] .spending-card {
+  --total-edge: max(32%, 125px);
+  --card-photo: url('./themes/reze.webp');
+  --photo-span: 440px;
+  --photo-position: right -164px center;
+  --photo-size: auto max(100%, 290px);
+  --summary-button: #170f2ce8;
+  --summary-button-hover: #391c59;
+  --summary-button-edge: rgb(248 181 226 / 0.65);
+  --card-accent: #7ceac6;
+  --card-divider: rgb(174 219 222 / 0.32);
+  --card-shadow:
+    inset 0 1px 0 rgb(238 185 255 / 0.52),
+    inset 0 0 0 1px rgb(185 134 239 / 0.4),
+    0 12px 28px -12px rgb(52 12 90 / 0.45);
+  color-scheme: dark;
+  color: #fff8ff;
+  background: var(--photo-background);
+}
+
+:root[data-color-theme='reze'] .spending-card:has(.spent[data-long='true']) {
+  --total-edge: max(39%, 168px);
+}
+
+:root[data-color-theme='reze'] .spending-stats {
+  border-image: linear-gradient(to right, var(--card-divider) 54%, transparent 78%) 1;
+}
+
+:root[data-color-theme='reze'] .spending-card::after {
+  content: none;
+}
+
+@media (max-width: 1080px) {
+  :root[data-color-theme='reze'] .spending-card {
+    --photo-span: 350px;
+    --photo-size: auto max(100%, 238px);
+    --photo-position: right -148px center;
+  }
+}
+
+@media (max-width: 620px) {
+  :root[data-color-theme='reze'] .spending-card {
+    --photo-span: 260px;
+    --photo-size: auto 100%;
+    --photo-position: right -139px center;
+  }
+}

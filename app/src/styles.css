@@ -85,7 +85,7 @@
   --selected: color-mix(in srgb, var(--action) 16%, var(--rice));
   --on-selected: color-mix(in srgb, var(--action) 70%, var(--ink));
   --selected-edge: color-mix(in srgb, var(--action) 60%, var(--rice));
-  --tab-accent: var(--action);
+  --tab-accent: var(--palette-tab-accent, var(--action));
 }
 
 * {
@@ -122,6 +122,7 @@ body {
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
+  background-image: var(--page-flair, none);
   scroll-padding-block: 16px;
   overscroll-behavior-y: contain;
   -webkit-overflow-scrolling: touch;
@@ -422,6 +423,7 @@ input.num {
 /* Masthead */
 
 header {
+  position: relative;
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
@@ -430,6 +432,15 @@ header {
   padding: env(safe-area-inset-top) max(var(--gutter), (100% - var(--max)) / 2) 0;
   background: var(--rice);
   border-bottom: 1px solid var(--edge);
+}
+
+header::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--header-accent-height, 0);
+  background: var(--header-accent, none);
+  pointer-events: none;
 }
 
 .identity {
@@ -625,6 +636,14 @@ h1 {
 }
 
 .spending-card {
+  /* Photo themes supply the image and crop. Keep the text shading independent of the source. */
+  --photo-base: #061326;
+  --photo-edge: max(var(--total-edge, 32%), 100% - var(--photo-span, 100%));
+  --photo-background:
+    radial-gradient(ellipse 104% 116px at bottom left, var(--photo-base) 78%, transparent),
+    linear-gradient(to top, var(--photo-base), transparent 14%),
+    linear-gradient(to right, var(--photo-base) var(--photo-edge), transparent calc(var(--photo-edge) + 21%)),
+    var(--card-photo) var(--photo-position, center) / var(--photo-size, cover) no-repeat var(--photo-base);
   --base: light-dark(#ffca4b, #16523f);
   --highlight: light-dark(#fff1bd, #33745e);
   --rim: light-dark(#ffffffa8, #ffffff38);
@@ -636,7 +655,7 @@ h1 {
   min-height: 258px;
   border-radius: 20px;
   background: linear-gradient(115deg, var(--highlight), var(--base) 85%);
-  box-shadow: inset 0 1px 1px var(--rim), inset 0 0 0 1px #6143000c;
+  box-shadow: var(--card-shadow, inset 0 1px 1px var(--rim), inset 0 0 0 1px #6143000c);
   color: light-dark(#17382e, #f5fcf8);
   display: flex;
   flex-direction: column;
@@ -713,6 +732,7 @@ h1 {
   font-size: 0.5em;
   letter-spacing: -0.025em;
   font-weight: 600;
+  color: var(--card-accent, inherit);
 }
 
 .spent[data-long='true'] {
@@ -726,7 +746,7 @@ h1 {
   gap: 8px 16px;
   margin: 0;
   padding-top: 14px;
-  border-top: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+  border-top: 1px solid var(--card-divider, color-mix(in srgb, currentColor 14%, transparent));
 }
 
 .spending-stats > div {
@@ -783,8 +803,11 @@ h1 {
   padding: 8px 16px;
   min-height: 40px;
   border-radius: 24px;
-  background: light-dark(#ffffff61, #ffffff14);
-  box-shadow: inset 0 1px 1px var(--rim), inset 0 0 0 1px #ffffff36, 0 2px 6px #25230412;
+  background: var(--summary-button, light-dark(#ffffff61, #ffffff14));
+  box-shadow:
+    inset 0 1px 1px var(--rim),
+    inset 0 0 0 1px var(--summary-button-edge, #ffffff36),
+    0 2px 6px #25230412;
   backdrop-filter: blur(14px) saturate(130%);
   font-size: 0.9375rem;
 }
@@ -797,7 +820,7 @@ h1 {
 
 .spending-card button:hover:not(:disabled),
 .spending-card button:active:not(:disabled) {
-  background: light-dark(#ffffff96, #ffffff28);
+  background: var(--summary-button-hover, light-dark(#ffffff96, #ffffff28));
 }
 
 @media (prefers-reduced-transparency: reduce) {
@@ -1781,6 +1804,12 @@ div.entry-row {
 
 .color-themes label {
   padding: 5px;
+}
+
+.color-themes label[data-special='true'] {
+  margin-top: 6px;
+  padding-top: 11px;
+  border-top: 1px solid var(--line);
 }
 
 .color-themes label > span {

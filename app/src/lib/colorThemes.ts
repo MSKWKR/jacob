@@ -1,5 +1,12 @@
 // These IDs also select the corresponding palette in colorThemes.css.
-export const colorThemes = [
+export interface ColorTheme {
+  id: string
+  name: string
+  zh: string
+  special?: true
+}
+
+export const colorThemes: readonly ColorTheme[] = [
   { id: 'default', name: 'Default', zh: '預設' },
   { id: 'absinthe', name: 'Absinthe', zh: '苦艾綠' },
   { id: 'citrus', name: 'Citrus', zh: '柑橘' },
@@ -28,9 +35,16 @@ export const colorThemes = [
   { id: 'espresso', name: 'Espresso', zh: '深焙' },
   { id: 'terracotta', name: 'Terracotta', zh: '赤陶' },
   { id: 'merlot', name: 'Merlot', zh: '酒紅' },
+  // Special patterned pop-culture themes (row 5 in the desktop swatch grid).
+  { id: 'red-wave', name: 'Felix', zh: '波紋', special: true },
+  { id: 'eva-01', name: 'EVA', zh: '初號', special: true },
+  { id: 'gundam', name: 'Mech', zh: '鋼彈', special: true },
+  { id: 'night-city', name: 'Cyberpunk', zh: '夜城', special: true },
+  { id: 'metal-gear', name: 'Snake', zh: '諜影', special: true },
+  { id: 'anya', name: 'Anya', zh: '安妮亞', special: true },
+  { id: 'reze', name: 'Reze', zh: '蕾潔', special: true },
 ]
 
-export type ColorTheme = typeof colorThemes[number]
 export const defaultColorTheme = colorThemes[0]
 
 export function findColorTheme(id: string | null | undefined): ColorTheme {
