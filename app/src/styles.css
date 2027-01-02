@@ -1265,7 +1265,7 @@ h1 {
 
 .entry-row {
   display: grid;
-  grid-template-columns: 42px minmax(0, 1fr) minmax(16%, auto) minmax(18%, auto);
+  grid-template-columns: auto minmax(0, 1fr) fit-content(33%);
   grid-template-rows: auto auto;
   align-items: center;
   column-gap: 16px;
@@ -1308,23 +1308,28 @@ div.entry-row {
 }
 
 .entry-row > .num {
-  grid-area: 1 / 4 / 3 / 5;
-  font-size: 1.0625rem;
+  grid-area: 2 / 2;
+  font-size: 0.9375rem;
   font-weight: 600;
+  text-align: start;
+  white-space: normal;
+}
+
+.entry-row .meta {
+  text-align: end;
 }
 
 .entry-row > .meta:not(.paid) {
-  grid-area: 2 / 2;
+  grid-area: 1 / 3;
 }
 
 .entry-row .paid {
-  grid-area: 1 / 3 / 3 / 4;
+  grid-area: 2 / 3;
   display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
   font-size: 0.9375rem;
-  text-align: right;
 }
 
 .paid .icon {
@@ -2579,7 +2584,6 @@ div.entry-row {
   }
 
   .entry-row {
-    grid-template-columns: 38px minmax(0, 1fr) auto;
     column-gap: 10px;
     padding-block: 12px;
   }
@@ -2589,13 +2593,7 @@ div.entry-row {
     height: 38px;
   }
 
-  .entry-row > .num {
-    grid-area: 1 / 3;
-  }
-
   .entry-row .paid {
-    grid-area: 2 / 3;
-    justify-content: flex-end;
     font-size: 0.875rem;
     gap: 4px;
   }
@@ -2645,9 +2643,12 @@ div.entry-row {
     font-size: 0.875rem;
   }
 
-  .entry-row > .num,
   .entry-row .item {
     font-size: 0.9375rem;
+  }
+
+  .entry-row {
+    column-gap: 6px;
   }
 
   .totals li {
