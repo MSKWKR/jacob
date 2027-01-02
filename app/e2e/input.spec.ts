@@ -417,6 +417,30 @@ test('color themes persist across modes and use a dropdown on mobile', async ({ 
   await goTo(page, 'Entries')
   await expect(card).toHaveCSS('background-image', /^linear-gradient\(/)
   await expect(card).not.toHaveCSS('background-image', /url\(/)
+
+  // Every special theme card should adapt its palette and ink between light and dark mode.
+  for (const id of ['red-wave', 'eva-01', 'gundam', 'night-city', 'metal-gear', 'anya', 'reze']) {
+    await page.evaluate((themeId) => {
+      document.documentElement.dataset.colorTheme = themeId
+      document.documentElement.dataset.theme = 'light'
+    }, id)
+    const light = await card.evaluate((el) => {
+      const style = getComputedStyle(el)
+      return { color: style.color, backgroundColor: style.backgroundColor, backgroundImage: style.backgroundImage }
+    })
+    await page.evaluate(() => {
+      document.documentElement.dataset.theme = 'dark'
+    })
+    const dark = await card.evaluate((el) => {
+      const style = getComputedStyle(el)
+      return { color: style.color, backgroundColor: style.backgroundColor, backgroundImage: style.backgroundImage }
+    })
+    expect(light.color, `${id} card text color should differ between light and dark mode`).not.toBe(dark.color)
+    expect(
+      light.backgroundColor !== dark.backgroundColor || light.backgroundImage !== dark.backgroundImage,
+      `${id} card surface should differ between light and dark mode`,
+    ).toBe(true)
+  }
 })
 
 test('imports a third-party CSV with category/payment mapping and skips duplicates on re-import', async ({
