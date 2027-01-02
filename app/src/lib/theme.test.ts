@@ -145,12 +145,18 @@ describe('theme', () => {
 
   it('defines unique color themes with bilingual names and resolves new themes', () => {
     const ids = colorThemes.map((theme) => theme.id)
-    expect(ids).toHaveLength(28)
+    expect(ids).toHaveLength(35)
     expect(new Set(ids).size).toBe(ids.length)
+    expect(colorThemes.filter((theme) => theme.special)).toHaveLength(7)
     for (const theme of colorThemes) {
       expect(theme.name.trim()).not.toBe('')
       expect(theme.zh.trim()).not.toBe('')
     }
     expect(findColorTheme('graphite')).toEqual({ id: 'graphite', name: 'Graphite', zh: '石墨' })
+    expect(findColorTheme('eva-01')).toEqual({ id: 'eva-01', name: 'EVA', zh: '初號', special: true })
+    expect(findColorTheme('gundam')).toEqual({ id: 'gundam', name: 'Mech', zh: '鋼彈', special: true })
+    expect(findColorTheme('anya')).toEqual({ id: 'anya', name: 'Anya', zh: '安妮亞', special: true })
+    expect(findColorTheme('metal-gear')).toEqual({ id: 'metal-gear', name: 'Snake', zh: '諜影', special: true })
+    expect(findColorTheme('reze')).toEqual({ id: 'reze', name: 'Reze', zh: '蕾潔', special: true })
   })
 })

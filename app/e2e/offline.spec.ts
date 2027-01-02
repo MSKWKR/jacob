@@ -50,6 +50,48 @@ test('the app shell loads offline after pairing', async ({ page, context, server
   expect(fromNetwork).toEqual([])
 })
 
+test('a photo theme can be selected for the first time offline', async ({ page, context, server }) => {
+  await openApp(page)
+  await connect(page, server)
+  await serviceWorkerReady(page)
+  await context.setOffline(true)
+  await page.reload()
+
+  await goTo(page, 'Settings')
+  const themes = page.getByRole('combobox', { name: 'Color theme' })
+  await themes.selectOption('reze')
+  const photo = page.waitForResponse(/\/reze-[^/]+\.webp$/)
+  await goTo(page, 'Entries')
+  const response = await photo
+  expect(response.fromServiceWorker()).toBe(true)
+  expect(response.ok()).toBe(true)
+  const card = page.locator('.spending-card')
+  await page.reload()
+  await expect(card).toHaveCSS('background-image', /\.webp/)
+
+  await goTo(page, 'Settings')
+  await themes.selectOption('metal-gear')
+  const snakePhoto = page.waitForResponse(/\/metal-gear-[^/]+\.webp$/)
+  await goTo(page, 'Entries')
+  const snakeResponse = await snakePhoto
+  expect(snakeResponse.fromServiceWorker()).toBe(true)
+  expect(snakeResponse.ok()).toBe(true)
+  await expect(card).toHaveCSS('background-image', /metal-gear-[^/]+\.webp/)
+
+  const darkSnakePhoto = page.waitForResponse(/\/metal-gear-dark-[^/]+\.webp$/)
+  await page.emulateMedia({ colorScheme: 'dark' })
+  const darkSnakeResponse = await darkSnakePhoto
+  expect(darkSnakeResponse.fromServiceWorker()).toBe(true)
+  expect(darkSnakeResponse.ok()).toBe(true)
+  await expect(card).toHaveCSS('background-image', /metal-gear-dark-[^/]+\.webp/)
+  await page.emulateMedia({ colorScheme: 'light' })
+
+  await goTo(page, 'Settings')
+  await themes.selectOption('default')
+  await goTo(page, 'Entries')
+  await expect(card).not.toHaveCSS('background-image', /url\(/)
+})
+
 test('adds entries offline after pairing, and keeps them', async ({ page, context, server }) => {
   await openApp(page)
   await connect(page, server)

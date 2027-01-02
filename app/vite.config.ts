@@ -73,7 +73,7 @@ export default defineConfig(({ mode }) => ({
       },
       workbox: {
         // The plugin already adds the manifest and its icons.
-        globPatterns: ['**/*.{js,css,html,woff2}'],
+        globPatterns: ['**/*.{js,css,html,woff2,webp}'],
         navigateFallbackDenylist: [/^\/(api\/|health$)/],
       },
     }),

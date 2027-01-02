@@ -5,6 +5,9 @@ import { getColorTheme, setColorThemePreference } from '../lib/theme'
 import { Icon } from './Icon'
 import { useIsMobile } from './useIsMobile'
 
+const standardThemes = colorThemes.filter((theme) => !theme.special)
+const specialThemes = colorThemes.filter((theme) => theme.special)
+
 export function ColorThemePicker() {
   const [selected, setSelected] = useState(getColorTheme)
   const isMobile = useIsMobile()
@@ -24,9 +27,16 @@ export function ColorThemePicker() {
           value={selected.id}
           onChange={(event) => choose(findColorTheme(event.target.value))}
         >
-          {colorThemes.map((theme) => (
-            <option key={theme.id} value={theme.id}>{t(theme.name, theme.zh)}</option>
-          ))}
+          <optgroup label={t('Colors', '一般配色')}>
+            {standardThemes.map((theme) => (
+              <option key={theme.id} value={theme.id}>{t(theme.name, theme.zh)}</option>
+            ))}
+          </optgroup>
+          <optgroup label={t('Special', '特別主題')}>
+            {specialThemes.map((theme) => (
+              <option key={theme.id} value={theme.id}>{t(theme.name, theme.zh)}</option>
+            ))}
+          </optgroup>
         </select>
       </section>
     )
@@ -42,7 +52,7 @@ export function ColorThemePicker() {
         {colorThemes.map((theme) => {
           const name = t(theme.name, theme.zh)
           return (
-            <label key={theme.id} title={name}>
+            <label key={theme.id} title={name} data-special={theme.special ? 'true' : undefined}>
               <input
                 type="radio"
                 name="color-theme"

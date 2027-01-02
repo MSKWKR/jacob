@@ -7,9 +7,9 @@ export function Wordmark() {
       <path d="M131 .5H136Q153 .5 153 17.5V24.5Q153 41.5 136 41.5H131Q114 41.5 114 24.5V17.5Q114 .5 131 .5ZM132.5 10Q125.3 10 125.3 17.2V24.8Q125.3 32 132.5 32H134.5Q141.7 32 141.7 24.8V17.2Q141.7 10 134.5 10Z" />
       <path d="M157 1H178.2C187.9 1 192 5.3 192 11.4C192 16 189.6 18.7 185.7 20C190.8 21.2 193.5 24.3 193.5 29.6C193.5 37 188.4 41 178.6 41H157Z" />
       {/* The B holds the three compartments from the bento icon. */}
-      <path fill="#ff8627" d="M166 8H177Q183 8 183 12.85T177 17.7H166Z" />
-      <rect fill="#59c59e" x="166" y="23.7" width="9" height="10.3" />
-      <path fill="#b01e6c" d="M178 23.7H179Q185 23.7 185 28.85T179 34H178Z" />
+      <path fill="var(--mark-1, #ff8627)" d="M166 8H177Q183 8 183 12.85T177 17.7H166Z" />
+      <rect fill="var(--mark-2, #59c59e)" x="166" y="23.7" width="9" height="10.3" />
+      <path fill="var(--mark-3, #b01e6c)" d="M178 23.7H179Q185 23.7 185 28.85T179 34H178Z" />
     </svg>
   )
 }
