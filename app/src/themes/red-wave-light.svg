@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 320" preserveAspectRatio="none" fill="none">
+  <rect width="540" height="320" fill="#fff5f6"/>
+  <g stroke="#ffb8c4" opacity=".9">
+    <path stroke-width="26" d="M-16 146C34 72 120 104 82-20"/>
+    <path stroke-width="32" d="M24 360C208 332 82 214 204 176C348 130 236 68 282-30"/>
+    <path stroke-width="30" d="M244 360C198 194 462 284 368 124C304 16 520 96 498-40"/>
+  </g>
+  <g stroke="#e81938">
+    <path stroke-width="22" d="M-30 126C18 51 104 84 64-24"/>
+    <path stroke-width="28" d="M-32 210C-40 97 205 104 122-34"/>
+    <path stroke-width="20" d="M-20 304C137 290 18 181 124 142S245 69 200-24"/>
+    <path stroke-width="32" d="M12 352C195 326 68 206 190 168C334 123 222 62 267-32"/>
+    <path stroke-width="20" d="M132 355C246 264 137 220 246 192C381 158 233 27 378-31"/>
+    <path stroke-width="30" d="M230 355C183 188 449 279 355 119C291 10 508 89 485-44"/>
+    <path stroke-width="21" d="M280 354C238 258 484 339 405 150C362 47 522 155 556-26"/>
+    <path stroke-width="34" d="M365 354C421 286 486 320 464 211S568 173 592 100"/>
+    <path stroke-width="20" d="M470 343C457 310 536 295 524 249S551 198 576 200"/>
+  </g>
+</svg>

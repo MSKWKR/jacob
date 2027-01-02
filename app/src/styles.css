@@ -31,10 +31,10 @@
   --selected-edge: light-dark(#87b69f, #73a990);
   --symbol: #495d54;
   --on-series: #132d26;
-  --sheet-backdrop: rgb(7 24 18 / 0.58);
+  --sheet-backdrop: light-dark(rgb(16 24 22 / 0.44), rgb(0 0 0 / 0.64));
   --series: #a5b3ad;
   --sheet-shadow:
-    0 20px 48px light-dark(rgb(7 24 18 / 0.22), rgb(0 0 0 / 0.48)),
+    0 20px 48px light-dark(rgb(7 24 18 / 0.18), rgb(0 0 0 / 0.48)),
     0 2px 8px light-dark(rgb(7 24 18 / 0.08), rgb(0 0 0 / 0.24));
   --max: 1120px;
   --space: 24px;
@@ -68,23 +68,48 @@
 :root[data-color-theme] {
   --action: var(--palette-action);
   --rice: light-dark(white, var(--surface-dark));
-  --ink: light-dark(color-mix(in srgb, var(--action) 40%, #111118), #faf9ff);
-  --muted: color-mix(in srgb, var(--ink) 72%, var(--rice));
+  --ink: light-dark(color-mix(in srgb, var(--action) 16%, #13161b), #faf9ff);
+  --muted: light-dark(
+    color-mix(in srgb, var(--ink) 68%, var(--rice)),
+    color-mix(in srgb, var(--ink) 70%, var(--rice))
+  );
   --on-action: light-dark(white, var(--surface-dark));
   --action-hover: color-mix(in srgb, var(--action) 87%, var(--ink));
   --focus: var(--action);
   --paper: light-dark(
-    color-mix(in srgb, var(--action) 6%, white),
+    color-mix(in srgb, var(--action) 5%, #f5f6f7),
     color-mix(in srgb, var(--surface-dark) 66%, black)
   );
-  --field: color-mix(in srgb, var(--action) 7%, var(--rice));
-  --field-hover: color-mix(in srgb, var(--action) 11%, var(--rice));
-  --field-active: color-mix(in srgb, var(--action) 17%, var(--rice));
-  --edge: color-mix(in srgb, var(--ink) 15%, var(--rice));
-  --line: color-mix(in srgb, var(--ink) 9%, var(--rice));
-  --selected: color-mix(in srgb, var(--action) 16%, var(--rice));
+  --field: light-dark(
+    color-mix(in srgb, var(--action) 5%, #f1f3f5),
+    color-mix(in srgb, var(--action) 8%, var(--rice))
+  );
+  --field-hover: light-dark(
+    color-mix(in srgb, var(--action) 9%, #e8ebf0),
+    color-mix(in srgb, var(--action) 13%, var(--rice))
+  );
+  --field-active: light-dark(
+    color-mix(in srgb, var(--action) 14%, #dde2e8),
+    color-mix(in srgb, var(--action) 19%, var(--rice))
+  );
+  --edge: light-dark(
+    color-mix(in srgb, var(--ink) 13%, var(--rice)),
+    color-mix(in srgb, var(--ink) 15%, var(--rice))
+  );
+  --line: light-dark(
+    color-mix(in srgb, var(--ink) 8%, var(--rice)),
+    color-mix(in srgb, var(--ink) 10%, var(--rice))
+  );
+  --selected: light-dark(
+    color-mix(in srgb, var(--action) 13%, var(--rice)),
+    color-mix(in srgb, var(--action) 18%, var(--rice))
+  );
   --on-selected: color-mix(in srgb, var(--action) 70%, var(--ink));
-  --selected-edge: color-mix(in srgb, var(--action) 60%, var(--rice));
+  --selected-edge: light-dark(
+    color-mix(in srgb, var(--action) 46%, var(--rice)),
+    color-mix(in srgb, var(--action) 60%, var(--rice))
+  );
+  --sheet-backdrop: light-dark(rgb(15 17 24 / 0.44), rgb(0 0 0 / 0.66));
   --tab-accent: var(--palette-tab-accent, var(--action));
 }
 
@@ -632,7 +657,7 @@ h1 {
   border: 1px solid var(--edge);
   border-radius: 20px;
   background: var(--rice);
-  box-shadow: 0 2px 4px #18261404;
+  box-shadow: 0 1px 3px light-dark(rgb(15 23 20 / 0.05), rgb(0 0 0 / 0.2));
 }
 
 .spending-card {
@@ -666,14 +691,20 @@ h1 {
 
 /* Keep the text and quiet stat strip legible across all four gradient stops. */
 [data-color-theme] .spending-card {
+  --card-shadow:
+    inset 0 1px 1px light-dark(#ffffffc8, #ffffff30),
+    inset 0 0 0 1px light-dark(color-mix(in srgb, var(--ink) 10%, transparent), rgb(255 255 255 / 0.08));
+  --summary-button: light-dark(rgb(255 255 255 / 0.66), rgb(8 8 18 / 0.38));
+  --summary-button-hover: light-dark(rgb(255 255 255 / 0.88), rgb(8 8 18 / 0.56));
+  --summary-button-edge: light-dark(color-mix(in srgb, var(--ink) 14%, transparent), rgb(255 255 255 / 0.24));
   color: var(--ink);
   background:
-    linear-gradient(100deg, light-dark(#ffffffa6, #080812b8) 41%, light-dark(#ffffff90, #08081299) 78%),
+    linear-gradient(100deg, light-dark(rgb(255 255 255 / 0.16), #080812b8) 41%, light-dark(rgb(255 255 255 / 0.06), #08081299) 78%),
     linear-gradient(115deg,
-      light-dark(var(--tone-4), var(--tone-1)) 12%,
-      light-dark(var(--tone-3), var(--tone-2)) 48%,
-      light-dark(var(--tone-2), var(--tone-3)) 78%,
-      light-dark(var(--tone-1), var(--tone-4)));
+      light-dark(color-mix(in srgb, var(--tone-4) 76%, white), var(--tone-1)) 12%,
+      light-dark(color-mix(in srgb, var(--tone-3) 62%, white), var(--tone-2)) 48%,
+      light-dark(color-mix(in srgb, var(--tone-2) 48%, white), var(--tone-3)) 78%,
+      light-dark(color-mix(in srgb, var(--tone-1) 38%, white), var(--tone-4)));
 }
 
 /* Two curved edges catch the light, leaving the amount on an even surface. */
@@ -803,10 +834,11 @@ h1 {
   padding: 8px 16px;
   min-height: 40px;
   border-radius: 24px;
-  background: var(--summary-button, light-dark(#ffffff61, #ffffff14));
+  color: var(--summary-button-ink, inherit);
+  background: var(--summary-button, light-dark(#ffffff75, #ffffff14));
   box-shadow:
     inset 0 1px 1px var(--rim),
-    inset 0 0 0 1px var(--summary-button-edge, #ffffff36),
+    inset 0 0 0 1px var(--summary-button-edge, light-dark(rgb(23 56 46 / 0.14), #ffffff36)),
     0 2px 6px #25230412;
   backdrop-filter: blur(14px) saturate(130%);
   font-size: 0.9375rem;
@@ -820,7 +852,7 @@ h1 {
 
 .spending-card button:hover:not(:disabled),
 .spending-card button:active:not(:disabled) {
-  background: var(--summary-button-hover, light-dark(#ffffff96, #ffffff28));
+  background: var(--summary-button-hover, light-dark(#ffffffa8, #ffffff28));
 }
 
 @media (prefers-reduced-transparency: reduce) {
@@ -1818,7 +1850,7 @@ div.entry-row {
   height: clamp(40px, 6vw, 54px);
   background: linear-gradient(180deg, var(--tone-1), var(--tone-2) 33%, var(--tone-3) 67%, var(--tone-4));
   border-radius: 10px;
-  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.08);
+  box-shadow: inset 0 0 0 1px light-dark(rgb(0 0 0 / 0.1), rgb(255 255 255 / 0.15));
 }
 
 .color-themes input:checked + span {
